@@ -4,87 +4,76 @@
 #include "platform/input.h"
 #include "platform/pc.h"
 
-#define LCD_W 320
-#define LCD_H 240
-#define PAIRS 8 /* paires de lignes logiques par envoi : 24 lignes de l'écran */
+/* La RAM ne peut contenir un écran entier en RGB565. Une bande occupe 75 Kio et suffit
+ * pour un demi-écran ou une animation locale. Un seul envoi pour les petites régions. */
+#define STRIP_PIXELS (LCD_W * (LCD_H / 2))
+static uint16_t fb[STRIP_PIXELS];
+static eadk_rect_t surface;
+static int cx0, cy0, cx1, cy1;
+static int saved_clip[4][4], depth;
 
-static uint16_t fb[SCREEN_W * SCREEN_H];
-static uint16_t out[LCD_W * PAIRS * 3];
-static int cx0, cy0, cx1, cy1; /* le rectangle en cours de dessin */
-
+static inline int px(int logical) { return (logical * 3) >> 1; }
 static inline int imax(int a, int b) { return a > b ? a : b; }
 static inline int imin(int a, int b) { return a < b ? a : b; }
-static inline uint16_t mix(uint16_t a, uint16_t b) { return (uint16_t)(((a & 0xF7DE) >> 1) + ((b & 0xF7DE) >> 1)); }
-
-/* Une ligne logique [x0, x1) (x0 pair) -> ses W pixels d'écran : a, mélange(a, b), b. */
-static void expand(const uint16_t *src, uint16_t *dst, int x0, int x1, int W) {
-  int n = 0;
-  for (int x = x0; x < x1 && n < W; x += 2) {
-    uint16_t a = src[x], b = x + 1 < SCREEN_W ? src[x + 1] : a;
-    dst[n++] = a;
-    if (n < W) dst[n++] = mix(a, b);
-    if (n < W) dst[n++] = b;
-  }
+static inline uint16_t mix(uint16_t a, uint16_t b) {
+  return (uint16_t)((a & b) + (((a ^ b) & 0xF7DEu) >> 1));
 }
-
-static void present(int x0, int y0, int x1, int y1) {
-  int X0 = x0 / 2 * 3, W = imin(x1 / 2 * 3, LCD_W) - X0;
-  for (int y = y0; y < y1; y += 2 * PAIRS) {
-    int pairs = imin(PAIRS, (y1 - y) / 2);
-    for (int p = 0; p < pairs; p++) {
-      uint16_t *a = out + 3 * p * W, *b = a + W, *c = b + W;
-      expand(fb + (y + 2 * p) * SCREEN_W, a, x0, x1, W);
-      expand(fb + (y + 2 * p + 1) * SCREEN_W, c, x0, x1, W);
-      for (int i = 0; i < W; i++) b[i] = mix(a[i], c[i]);
-    }
-    eadk_display_push_rect((eadk_rect_t){(uint16_t)X0, (uint16_t)(y / 2 * 3), (uint16_t)W, (uint16_t)(pairs * 3)}, out);
-  }
-}
+static uint16_t *at(int x, int y) { return fb + (y - surface.y) * surface.width + (x - surface.x); }
 
 void gfx_render(int x, int y, int w, int h, draw_fn draw, const void *ctx) {
-  /* aligné sur les paires de pixels : 2 pixels logiques font 3 pixels d'écran */
-  int x0 = imax(x, 0) & ~1, y0 = imax(y, 0) & ~1;
-  int x1 = (imin(x + w, SCREEN_W) + 1) & ~1, y1 = (imin(y + h, SCREEN_H) + 1) & ~1;
-  if (x0 >= x1 || y0 >= y1) return;
-  cx0 = x0, cy0 = y0, cx1 = x1, cy1 = y1;
-  draw(ctx);
-  if (!pc_present(fb, x0, y0, x1 - x0, y1 - y0)) present(x0, y0, x1, y1); /* PC : la fenêtre s'en charge */
+  int l = imax(px(x), 0), t = imax(px(y), 0);
+  int r = imin(px(x + w), LCD_W), b = imin(px(y + h), LCD_H);
+  if (l >= r || t >= b) return;
+  int step = STRIP_PIXELS / (r - l);
+  for (int j = t; j < b; j += step) {
+    cx0 = l, cy0 = j, cx1 = r, cy1 = imin(j + step, b), depth = 0;
+    surface = (eadk_rect_t){(uint16_t)l, (uint16_t)j, (uint16_t)(r - l), (uint16_t)(cy1 - j)};
+    draw(ctx);
+    /* Le simulateur garde lui aussi la copie LCD pour les superpositions. */
+    eadk_display_push_rect(surface, fb);
+    pc_present(fb, l, j, r - l, cy1 - j);
+  }
 }
 
-static int saved_clip[4];
+void gfx_preserve(void) { eadk_display_pull_rect(surface, fb); }
 
 void gfx_clip_push(int x, int y, int w, int h) {
-  saved_clip[0] = cx0, saved_clip[1] = cy0, saved_clip[2] = cx1, saved_clip[3] = cy1;
-  cx0 = imax(cx0, x), cy0 = imax(cy0, y), cx1 = imin(cx1, x + w), cy1 = imin(cy1, y + h);
-  if (cx1 < cx0) cx1 = cx0;
-  if (cy1 < cy0) cy1 = cy0;
+  if (depth++ >= 4) return;
+  int *s = saved_clip[depth - 1];
+  s[0] = cx0, s[1] = cy0, s[2] = cx1, s[3] = cy1;
+  cx0 = imax(cx0, px(x)), cy0 = imax(cy0, px(y));
+  cx1 = imin(cx1, px(x + w)), cy1 = imin(cy1, px(y + h));
 }
 
-void gfx_clip_pop(void) { cx0 = saved_clip[0], cy0 = saved_clip[1], cx1 = saved_clip[2], cy1 = saved_clip[3]; }
+void gfx_clip_pop(void) {
+  if (!depth || --depth >= 4) return;
+  const int *s = saved_clip[depth];
+  cx0 = s[0], cy0 = s[1], cx1 = s[2], cy1 = s[3];
+}
 
-void gfx_fill(int x, int y, int w, int h, uint16_t color) {
+void gfx_fill_px(int x, int y, int w, int h, uint16_t color) {
   int x0 = imax(x, cx0), y0 = imax(y, cy0), x1 = imin(x + w, cx1), y1 = imin(y + h, cy1);
+  if (x0 >= x1 || y0 >= y1) return;
   for (int j = y0; j < y1; j++) {
-    uint16_t *d = fb + j * SCREEN_W + x0;
+    uint16_t *d = at(x0, j);
     for (int i = x0; i < x1; i++) *d++ = color;
   }
 }
 
-void gfx_dim(int x, int y, int w, int h) {
-  int x0 = imax(x, cx0), y0 = imax(y, cy0), x1 = imin(x + w, cx1), y1 = imin(y + h, cy1);
-  for (int j = y0; j < y1; j++) {
-    uint16_t *d = fb + j * SCREEN_W + x0;
-    for (int i = x0; i < x1; i++, d++) *d = (uint16_t)((*d & 0xF7DE) >> 1);
-  }
+void gfx_fill(int x, int y, int w, int h, uint16_t color) {
+  gfx_fill_px(px(x), px(y), px(x + w) - px(x), px(y + h) - px(y), color);
 }
 
+void gfx_dim(int x, int y, int w, int h) { gfx_tint(x, y, w, h, 0, 2); }
+
 void gfx_tint(int x, int y, int w, int h, uint16_t color, int amount) {
-  int x0 = imax(x, cx0), y0 = imax(y, cy0), x1 = imin(x + w, cx1), y1 = imin(y + h, cy1);
+  int x0 = imax(px(x), cx0), y0 = imax(px(y), cy0), x1 = imin(px(x + w), cx1), y1 = imin(px(y + h), cy1);
+  if (amount <= 0 || x0 >= x1 || y0 >= y1) return;
   for (int j = y0; j < y1; j++) {
-    uint16_t *d = fb + j * SCREEN_W + x0;
+    uint16_t *d = at(x0, j);
     for (int i = x0; i < x1; i++, d++) {
       uint16_t half = mix(*d, color);
-      *d = amount <= 0 ? *d : amount == 1 ? mix(*d, half) : amount == 2 ? half : amount == 3 ? mix(half, color) : color;
+      *d = amount == 1 ? mix(*d, half) : amount == 2 ? half : amount == 3 ? mix(half, color) : color;
     }
   }
 }
@@ -94,8 +83,6 @@ static inline uint8_t texel(const uint8_t *row, int bpp8, int u) {
   return bpp8 ? row[u] : (uint8_t)((row[u >> 1] >> ((u & 1) << 2)) & 15);
 }
 
-/* Dessine le rectangle (x0, y0)-(x1, y1) de l'écran, déjà découpé, avec la ligne j et la colonne i
- * de l'image prises modulo ses dimensions à partir de l'origine (ox, oy). flat : une seule couleur. */
 /* ------------------------------------------------------------------------- deflate (RFC 1951)
  * Décodeur canonique minimal (à la puff.c de zlib) pour les sprites compressés par
  * tools/convert_assets.py. Les références arrière peuvent remonter avant d : la 2e image d'une
@@ -204,72 +191,105 @@ static void inflate(const uint8_t *src, uint8_t *d, const uint8_t *end) {
   }
 }
 
-/* Les pixels de l'image ; une image compressée est décodée dans l'un des 3 tampons de 2 Ko, gardés
+/* Les pixels de l'image ; une image compressée est décodée dans l'un des 5 tampons de 2 Ko, gardés
  * tant qu'on redessine les mêmes (un combat : les deux Pokémon et le dresseur). */
 static const uint8_t *pixels(const Image *im) {
-  static uint8_t buf[3][32 * 64];
-  static const Image *cached[3];
+  static uint8_t buf[5][32 * 64];
+  static const Image *cached[5];
   static uint8_t next;
   if (!im->z) return image_data(im);
-  for (int k = 0; k < 3; k++)
+  for (int k = 0; k < 5; k++)
     if (cached[k] == im) return buf[k];
   int k = next;
-  next = (uint8_t)((next + 1) % 3);
+  next = (uint8_t)((next + 1) % 5);
   inflate(image_data(im), buf[k], buf[k] + image_stride(im) * im->h);
   cached[k] = im;
   return buf[k];
 }
 
-static void blit(const Image *im, const uint8_t *data, const uint16_t *pal, int flat, uint16_t color, int ox, int oy, int x0,
-                 int y0, int x1, int y1) {
-  int w = im->w, h = im->h, bpp8 = im->bpp8, key = im->key, stride = image_stride(im);
+static const uint8_t *frame(const Image *im, const Image *second) {
+  static uint8_t pair[2 * 32 * 64];
+  static const Image *last;
+  int n = image_stride(im) * im->h;
+  if (!second || !second->w || n > 32 * 64) return pixels(im);
+  if (last != second) {
+    memcpy(pair, pixels(im), (size_t)n);
+    inflate(image_data(second), pair + n, pair + 2 * n);
+    last = second;
+  }
+  return pair + n;
+}
+
+/* Sprites non rééchantillonnés. Le centre porte sur la zone opaque recadrée. */
+void gfx_stamp(const Image *im, const Image *second, const uint16_t *palette, int cx, int cy, int ink) {
+  int x = px(cx) - im->w / 2, y = px(cy) - im->h / 2;
+  int x0 = imax(x, cx0), y0 = imax(y, cy0), x1 = imin(x + im->w, cx1), y1 = imin(y + im->h, cy1);
+  if (x0 >= x1 || y0 >= y1) return;
+  const uint8_t *data = frame(im, second);
+  if (!palette) palette = image_palette(im);
   for (int j = y0; j < y1; j++) {
-    const uint8_t *row = data + ((j - oy) % h) * stride;
-    uint16_t *d = fb + j * SCREEN_W + x0;
-    for (int i = x0, u = (x0 - ox) % w; i < x1; i++, d++) {
-      uint8_t v = texel(row, bpp8, u);
-      if (v || !key) *d = flat ? color : pal[v];
-      if (++u == w) u = 0;
+    const uint8_t *line = data + (j - y) * image_stride(im);
+    uint16_t *d = at(x0, j);
+    for (int i = x0; i < x1; i++, d++) {
+      int v = texel(line, im->bpp8, i - x);
+      if (v || !im->key) *d = ink < 0 ? palette[v] : (uint16_t)ink;
     }
   }
 }
 
-static void image_at(const Image *im, const uint16_t *pal, int flat, uint16_t color, int x, int y) {
-  int x0 = imax(x, cx0), y0 = imax(y, cy0), x1 = imin(x + im->w, cx1), y1 = imin(y + im->h, cy1);
-  if (x0 < x1 && y0 < y1) blit(im, pixels(im), pal, flat, color, x, y, x0, y0, x1, y1);
+static inline uint16_t sample(const uint8_t *row, int x, int bpp8, int key, const uint16_t *pal, int ink, uint16_t bg) {
+  int p = texel(row, bpp8, x);
+  return !p && key ? bg : ink < 0 ? pal[p] : (uint16_t)ink;
 }
 
-void gfx_image(const Image *im, int x, int y) { image_at(im, image_palette(im), 0, 0, x, y); }
-void gfx_image_pal(const Image *im, int x, int y, const uint16_t *pal) { image_at(im, pal, 0, 0, x, y); }
-void gfx_image_flat(const Image *im, int x, int y, uint16_t color) { image_at(im, NULL, 1, color, x, y); }
-
-void gfx_image_frame2(const Image *first, const Image *second, int x, int y, const uint16_t *pal) {
-  static uint8_t pair[2 * 32 * 64]; /* la 1re image décodée, puis la 2e qui s'appuie sur elle */
-  int n = image_stride(first) * first->h;
-  if (!second->w || n > 32 * 64) {
-    image_at(first, pal, 0, 0, x, y);
-    return;
+/* Les grands sprites gardent l'agrandissement net 2 vers 3. La phase d'échantillonnage
+ * est liée au sprite afin que ses pixels ne tremblent pas pendant un déplacement. */
+static void image_at(const Image *im, const Image *second, const uint16_t *pal, int ink, int x, int y, int w, int h, int sy, bool smooth) {
+  int ox = px(x), oy = px(y);
+  int x0 = imax(ox, cx0), y0 = imax(oy, cy0), x1 = imin(px(x + w), cx1), y1 = imin(px(y + h), cy1);
+  if (x0 >= x1 || y0 >= y1 || !im->w || !im->h) return;
+  const uint8_t *data = frame(im, second);
+  if (!pal) pal = image_palette(im);
+  int stride = image_stride(im), bpp = im->bpp8, key = im->key;
+  for (int j = y0; j < y1; j++) {
+    int v = (sy + 2 * (j - oy) / 3) % im->h;
+    const uint8_t *a = data + v * stride;
+    const uint8_t *b = smooth && (j - oy) % 3 == 1 && v + 1 < im->h && v + 1 < h + sy ? a + stride : a;
+    uint16_t *d = at(x0, j);
+    for (int i = x0; i < x1; i++, d++) {
+      int u = im->w == 1 ? 0 : (2 * (i - ox) / 3);
+      if (u >= im->w) u %= im->w;
+      bool mid = smooth && (i - ox) % 3 == 1 && u + 1 < im->w;
+      uint16_t p = sample(a, u, bpp, key, pal, ink, *d);
+      if (mid) p = mix(p, sample(a, u + 1, bpp, key, pal, ink, *d));
+      if (b != a) {
+        uint16_t q = sample(b, u, bpp, key, pal, ink, *d);
+        if (mid) q = mix(q, sample(b, u + 1, bpp, key, pal, ink, *d));
+        p = mix(p, q);
+      }
+      *d = p;
+    }
   }
-  const uint8_t *a = pixels(first);
-  for (int k = 0; k < n; k++) pair[k] = a[k];
-  inflate(image_data(second), pair + n, pair + 2 * n);
-  int x0 = imax(x, cx0), y0 = imax(y, cy0), x1 = imin(x + first->w, cx1), y1 = imin(y + first->h, cy1);
-  if (x0 < x1 && y0 < y1) blit(first, pair + n, pal, 0, 0, x, y, x0, y0, x1, y1);
 }
 
+void gfx_image(const Image *im, int x, int y) { image_at(im, NULL, NULL, -1, x, y, im->w, im->h, 0, true); }
+void gfx_image_pal(const Image *im, int x, int y, const uint16_t *pal) {
+  image_at(im, NULL, pal, -1, x, y, im->w, im->h, 0, false);
+}
+void gfx_image_flat(const Image *im, int x, int y, uint16_t color) {
+  image_at(im, NULL, NULL, color, x, y, im->w, im->h, 0, true);
+}
+void gfx_image_frame2(const Image *first, const Image *second, int x, int y, const uint16_t *pal) {
+  image_at(first, second, pal, -1, x, y, first->w, first->h, 0, true);
+}
 void gfx_image_rows(const Image *im, int sy, int h, int x, int y) {
-  int x0 = imax(x, cx0), y0 = imax(y, cy0), x1 = imin(x + im->w, cx1), y1 = imin(y + h, cy1);
-  if (x0 < x1 && y0 < y1) blit(im, pixels(im), image_palette(im), 0, 0, x, y - sy, x0, y0, x1, y1);
+  if (sy >= 0 && sy < im->h) image_at(im, NULL, NULL, -1, x, y, im->w, imin(h, im->h - sy), sy, true);
 }
-
-void gfx_image_tiled(const Image *im, int x, int y, int w, int h) {
-  int x0 = imax(x, cx0), y0 = imax(y, cy0), x1 = imin(x + w, cx1), y1 = imin(y + h, cy1);
-  if (x0 < x1 && y0 < y1) blit(im, pixels(im), image_palette(im), 0, 0, x, y, x0, y0, x1, y1);
-}
+void gfx_image_tiled(const Image *im, int x, int y, int w, int h) { image_at(im, NULL, NULL, -1, x, y, w, h, 0, true); }
 
 void gfx_nine(const Nine *n, int x, int y, int w, int h) {
   int c = n->c;
-  if (y >= cy1 || y + h <= cy0) return;
+  if (px(y) >= cy1 || px(y + h) <= cy0) return;
   gfx_fill(x + c, y + c, w - 2 * c, h - 2 * c, n->fill);
   gfx_image_tiled(&n->edge[0], x + c, y, w - 2 * c, c);
   gfx_image_tiled(&n->edge[1], x + c, y + h - c, w - 2 * c, c);
@@ -282,12 +302,11 @@ void gfx_nine(const Nine *n, int x, int y, int w, int h) {
 }
 
 void gfx_backdrop(const Backdrop *bd, int y, int foe_dx, int foe_dy, int player_dx) {
-  for (int j = cy0; j < cy1; j++) {
+  for (int j = 0; j < SCREEN_H; j++) {
     int r = j - y;
     if (r < 0) r = (BACKDROP_PERIOD - (-r % BACKDROP_PERIOD)) % BACKDROP_PERIOD;
     if (r >= BACKDROP_H) r = BACKDROP_H - 1;
-    uint16_t color = bd->rows[r], *d = fb + j * SCREEN_W + cx0;
-    for (int i = cx0; i < cx1; i++) *d++ = color;
+    gfx_fill(0, j, SCREEN_W, 1, bd->rows[r]);
   }
   gfx_image(&bd->foe, bd->foe.x + foe_dx, y + bd->foe.y + foe_dy);
   gfx_image(&bd->player, bd->player.x + player_dx, y + bd->player.y);
@@ -301,10 +320,12 @@ static uint16_t next_char(const char **s) {
     *s += 1;
     return p[0];
   }
+  if ((p[1] & 0xC0) != 0x80) return *s += 1, '?';
   if ((p[0] & 0xE0) == 0xC0) {
     *s += 2;
     return (uint16_t)((p[0] & 0x1F) << 6 | (p[1] & 0x3F));
   }
+  if ((p[0] & 0xF0) != 0xE0 || (p[2] & 0xC0) != 0x80) return *s += 1, '?';
   *s += 3;
   return (uint16_t)((p[0] & 0x0F) << 12 | (p[1] & 0x3F) << 6 | (p[2] & 0x3F));
 }
@@ -334,16 +355,37 @@ static const Glyph *find_glyph(const Font *f, uint16_t c) {
   return c == '?' ? &f->glyphs[0] : find_glyph(f, '?');
 }
 
+static inline uint16_t glyph_pixel(const uint8_t *data, int k, const uint16_t ink[3], uint16_t bg) {
+  unsigned v = (data[k >> 2] >> ((k & 3) << 1)) & 3;
+  return v == 1 || v == 2 ? ink[v] : bg;
+}
+
+/* À 150 %, renforcer les demi-pixels des traits fins sans épaissir l’ombre. */
+static inline uint16_t blend_text(uint16_t a, uint16_t b, uint16_t ink) {
+  uint16_t mid = mix(a,b);
+  return a == ink || b == ink ? mix(mid, ink) : mid;
+}
+
 static void draw_glyph(const Font *f, const Glyph *g, int x, int y, const uint16_t ink[3]) {
-  int w = g->w;
-  int x0 = imax(x, cx0), y0 = imax(y, cy0), x1 = imin(x + w, cx1), y1 = imin(y + f->height, cy1);
-  const uint8_t *bits = f->bits + g->ofs;
+  int w = g->w, ox = px(x), oy = px(y);
+  int x0 = imax(ox, cx0), y0 = imax(oy, cy0), x1 = imin(px(x + w), cx1), y1 = imin(px(y + f->height), cy1);
+  if (x0 >= x1 || y0 >= y1) return;
+  const uint8_t *data = f->bits + g->ofs;
   for (int j = y0; j < y1; j++) {
-    uint16_t *d = fb + j * SCREEN_W + x0;
+    int v = 2 * (j - oy) / 3;
+    int dy = (j - oy) % 3 == 1 && v + 1 < f->height ? w : 0;
+    uint16_t *d = at(x0, j);
     for (int i = x0; i < x1; i++, d++) {
-      int k = (j - y) * w + (i - x);
-      uint8_t v = (bits[k >> 2] >> ((k & 3) << 1)) & 3;
-      if (v) *d = ink[v];
+      int u = 2 * (i - ox) / 3, k = v * w + u;
+      int dx = (i - ox) % 3 == 1 && u + 1 < w;
+      uint16_t a = glyph_pixel(data, k, ink, *d);
+      if (dx) a = blend_text(a, glyph_pixel(data, k + dx, ink, *d), ink[1]);
+      if (dy) {
+        uint16_t b = glyph_pixel(data, k + dy, ink, *d);
+        if (dx) b = blend_text(b, glyph_pixel(data, k + dy + dx, ink, *d), ink[1]);
+        a = blend_text(a, b, ink[1]);
+      }
+      *d = a;
     }
   }
 }
@@ -364,7 +406,7 @@ int gfx_text_n(const Font *f, int x, int y, const char *s, int n, uint16_t fg, u
       x += f->space;
     } else {
       const Glyph *g = find_glyph(f, c);
-      if (y < cy1 && y + f->height > cy0) draw_glyph(f, g, x, y, ink);
+      if (px(y) < cy1 && px(y + f->height) > cy0) draw_glyph(f, g, x, y, ink);
       x += g->w;
     }
   }
@@ -396,6 +438,13 @@ int gfx_text_big(const Font *f, int x, int y, const char *s, uint16_t fg, uint16
   return x;
 }
 
+int text_advance(const Font *f, const char **s) {
+  const char *key = key_token(s);
+  if (key) return text_width(f, key);
+  uint16_t cp = next_char(s);
+  return cp == ' ' ? f->space : cp == '\n' ? 0 : find_glyph(f, cp)->w;
+}
+
 int text_width(const Font *f, const char *s) {
   int x = 0, best = 0;
   while (*s) {
@@ -423,10 +472,51 @@ int text_length(const char *s) {
 }
 
 int gfx_number(const Font *f, int right, int y, unsigned v, uint16_t fg, uint16_t shadow) {
-  char buf[8], *p = buf + sizeof buf;
+  char buf[12], *p = buf + sizeof buf;
   *--p = 0;
   do *--p = (char)('0' + v % 10); while (v /= 10);
   int x = right - text_width(f, p);
   gfx_text(f, x, y, p, fg, shadow);
   return x;
+}
+void gfx_large(const Image *im,const uint16_t *pal,int center,int bottom,int h,bool flash){
+ int w=h*im->w/im->h;
+ int ox=center-w/2,oy=bottom-h;
+ const uint8_t*d=pixels(im);
+ for(int j=imax(oy,cy0);j<imin(bottom,cy1);j++){
+ const uint8_t*row=d+(j-oy)*im->h/h*image_stride(im);
+ for(int i=imax(ox,cx0);i<imin(ox+w,cx1);i++){
+ int p=texel(row,0,(i-ox)*im->w/w);
+ if(p)*at(i,j)=flash?0xffff:pal[p];
+ }}
+}
+void giant(const Image *im,const uint16_t *pal,int t){
+ gfx_large(im,pal,160,183,px(im->h)+(t<15?t:15)*3,t==8);
+}
+
+/* The shield scrolls within the original tile, blending into the current LCD strip. */
+void gfx_veil(const Image *im,int x,int y,int t){
+ int left=px(x-im->w/2), top=px(y-im->h/2),w=px(im->w),h=px(im->h);
+ const uint8_t *data=pixels(im);
+ const uint16_t *palette=image_palette(im);
+ for(int j=imax(top,cy0);j<imin(top+h,cy1);j++){
+   int v=2*(j-top)/3;
+   const uint8_t *row=data+v*image_stride(im);
+   for(int i=imax(left,cx0);i<imin(left+w,cx1);i++){
+     int u=(2*(i-left)/3+5*t)%im->w;
+     int p=texel(row,0,u);
+     if(p){uint16_t *dst=at(i,j);*dst=mix(*dst,palette[p]);}
+   }
+ }
+}
+
+/* Réserver la seconde moitié du tampon pendant la confirmation de sortie. */
+void gfx_title_strip(bool restore) {
+  eadk_rect_t rect={0,90,LCD_W,60};
+  uint16_t *copy=fb+STRIP_PIXELS/2;
+  if(!restore) eadk_display_pull_rect(rect,copy);
+  else {
+    eadk_display_push_rect(rect,copy);
+    pc_present(copy,0,90,LCD_W,60);
+  }
 }

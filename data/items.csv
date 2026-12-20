@@ -50,7 +50,7 @@ wide_lens;Loupe;wide_lens;;1;Précision +10 %;;Accuracy +10 %
 toxic_orb;Orbe Toxique;toxic_orb;;1;Empoisonne gravement le porteur;;Badly poisons the holder
 flame_orb;Orbe Flamme;flame_orb;;1;Brûle le porteur;;Burns the holder
 punching_glove;Gant de Boxe;punching_glove;;1;Poings +10 %, sans contact;;Punches +10 %, no contact
-resonance_prism;Écho-Prisme;resonance_prism;;3;Compte double pour la Résonance;Echo Prism;Counts double for Resonance
+tm_tera_blast;CT Téra Expl.;none;;0;Enseigne Téra Explosion.;Tera Blast TM;Teach Tera Blast.
 terrain_extender;Champ Etendu;terrain_extender;;1;Les champs durent 8 tours;;Terrains last 8 turns
 razor_claw;Griffe Rasoir;scope_lens;;1;Coups critiques plus fréquents;;More frequent critical hits
 razor_fang;Croc Rasoir;kings_rock;;1;10 % : apeure la cible;;10 %: makes the target flinch
@@ -102,3 +102,70 @@ colbur_berry;Baie Lampou;resist_berry;dark;0;;;
 babiri_berry;Baie Babiri;resist_berry;steel;0;;;
 chilan_berry;Baie Zalis;resist_berry;normal;0;;;
 roseli_berry;Baie Selro;resist_berry;fairy;0;;;
+max_band;Poignet Dynamax;none;;0;Dynamax sans objet requis;Dynamax Band;No item required
+normalium_z;Normazélite;none;normal;0;Attaques Z de type Normal;Normalium Z;Normal Z-Moves
+fightinium_z;Combazélite;none;fighting;0;Attaques Z de type Combat;Fightinium Z;Fighting Z-Moves
+flyinium_z;Aérozélite;none;flying;0;Attaques Z de type Vol;Flyinium Z;Flying Z-Moves
+poisonium_z;Toxizélite;none;poison;0;Attaques Z de type Poison;Poisonium Z;Poison Z-Moves
+groundium_z;Terrazélite;none;ground;0;Attaques Z de type Sol;Groundium Z;Ground Z-Moves
+rockium_z;Rocazélite;none;rock;0;Attaques Z de type Roche;Rockium Z;Rock Z-Moves
+buginium_z;Insectozélite;none;bug;0;Attaques Z de type Insecte;Buginium Z;Bug Z-Moves
+ghostium_z;Spectrozélite;none;ghost;0;Attaques Z de type Spectre;Ghostium Z;Ghost Z-Moves
+steelium_z;Métallozélite;none;steel;0;Attaques Z de type Acier;Steelium Z;Steel Z-Moves
+firium_z;Pyrozélite;none;fire;0;Attaques Z de type Feu;Firium Z;Fire Z-Moves
+waterium_z;Aquazélite;none;water;0;Attaques Z de type Eau;Waterium Z;Water Z-Moves
+grassium_z;Florazélite;none;grass;0;Attaques Z de type Plante;Grassium Z;Grass Z-Moves
+electrium_z;Voltazélite;none;electric;0;Attaques Z de type Électrik;Electrium Z;Electric Z-Moves
+psychium_z;Psychézélite;none;psychic;0;Attaques Z de type Psy;Psychium Z;Psychic Z-Moves
+icium_z;Cryozélite;none;ice;0;Attaques Z de type Glace;Icium Z;Ice Z-Moves
+dragonium_z;Dracozélite;none;dragon;0;Attaques Z de type Dragon;Dragonium Z;Dragon Z-Moves
+darkinium_z;Ténébrozélite;none;dark;0;Attaques Z de type Ténèbres;Darkinium Z;Dark Z-Moves
+fairium_z;Nymphézélite;none;fairy;0;Attaques Z de type Fée;Fairium Z;Fairy Z-Moves
+pikanium_z;Pikazélite;none;;0;Électacle : Z exclusive;Pikanium Z;Volt Tackle signature
+pikashunium_z;Pikachazélite;none;;0;Tonnerre : Z exclusive;Pikashunium Z;Thunderbolt signature
+aloraichium_z;Aloraïzélite;none;;0;Tonnerre : Z exclusive;Aloraichium Z;Thunderbolt signature
+eevium_z;Évolizélite;none;;0;Vive-Attaque : Z exclusive;Eevium Z;Quick Attack signature
+snorlium_z;Ronflézélite;none;;0;Giga Impact : Z exclusive;Snorlium Z;Giga Impact signature
+mewnium_z;Mewzélite;none;;0;Psyko : Z exclusive;Mewnium Z;Psychic signature
+decidium_z;Archézélite;none;;0;Tisse Ombre : Z exclusive;Decidium Z;Spirit Shackle signature
+incinium_z;Félinozélite;none;;0;Dark Lariat : Z exclusive;Incinium Z;Darkest Lariat signature
+primarium_z;Oratozélite;none;;0;Aria de l'Écume : Z exclusive;Primarium Z;Sparkling Aria signature
+lycanium_z;Lougarozélite;none;;0;Lame de Roc : Z exclusive;Lycanium Z;Stone Edge signature
+mimikium_z;Mimiquizélite;none;;0;Câlinerie : Z exclusive;Mimikium Z;Play Rough signature
+kommonium_z;Ékaïzélite;none;;0;Vibrécaille : Z exclusive;Kommonium Z;Clanging Scales signature
+tapunium_z;Tokozélite;none;;0;Éclat Magique : Z exclusive;Tapunium Z;Dazzling Gleam signature
+solganium_z;Solgazélite;none;;0;Choc Météore : Z exclusive;Solganium Z;Sunsteel Strike signature
+lunalium_z;Lunazélite;none;;0;Rayon Spectral : Z exclusive;Lunalium Z;Moongeist Beam signature
+ultranecrozium_z;Nécrozélite;none;;0;Photo-Geyser : Z exclusive;Ultranecrozium Z;Photon Geyser signature
+marshadium_z;Marshadozélite;none;;0;Clepto-Mânes : Z exclusive;Marshadium Z;Spectral Thief signature
+zard_z;Dracauzélite;none;;0;Lance-Flammes : Z exclusive;Zard Z;Flamethrower signature
+tortank_z;Tortanzélite;none;;0;Hydrocanon : Z exclusive;Tortank Z;Hydro Pump signature
+flora_z;Florizélite;none;;0;Giga-Sangsue : Z exclusive;Flora Z;Giga Drain signature
+aura_z;Lucariozélite;none;;0;Aurasphère : Z exclusive;Aura Z;Aura Sphere signature
+gen_z;Ectozélite;none;;0;Ball'Ombre : Z exclusive;Gen Z;Shadow Ball signature
+shark_z;Carchazélite;none;;0;Séisme : Z exclusive;Shark Z;Earthquake signature
+ninja_z;Amphizélite;none;;0;Vibrobscur : Z exclusive;Ninja Z;Dark Pulse signature
+garde_z;Gardezélite;none;;0;Pouv. Lunaire : Z exclusive;Garde Z;Moonblast signature
+normal_tera_shard;Téra Normal;none;normal;0;Éclat consommé. Type Normal;Normal Tera;Use shard for type Normal
+fighting_tera_shard;Téra Combat;none;fighting;0;Éclat consommé. Type Combat;Fighting Tera;Use shard for type Fighting
+flying_tera_shard;Téra Vol;none;flying;0;Éclat consommé. Type Vol;Flying Tera;Use shard for type Flying
+poison_tera_shard;Téra Poison;none;poison;0;Éclat consommé. Type Poison;Poison Tera;Use shard for type Poison
+ground_tera_shard;Téra Sol;none;ground;0;Éclat consommé. Type Sol;Ground Tera;Use shard for type Ground
+rock_tera_shard;Téra Roche;none;rock;0;Éclat consommé. Type Roche;Rock Tera;Use shard for type Rock
+bug_tera_shard;Téra Insecte;none;bug;0;Éclat consommé. Type Insecte;Bug Tera;Use shard for type Bug
+ghost_tera_shard;Téra Spectre;none;ghost;0;Éclat consommé. Type Spectre;Ghost Tera;Use shard for type Ghost
+steel_tera_shard;Téra Acier;none;steel;0;Éclat consommé. Type Acier;Steel Tera;Use shard for type Steel
+fire_tera_shard;Téra Feu;none;fire;0;Éclat consommé. Type Feu;Fire Tera;Use shard for type Fire
+water_tera_shard;Téra Eau;none;water;0;Éclat consommé. Type Eau;Water Tera;Use shard for type Water
+grass_tera_shard;Téra Plante;none;grass;0;Éclat consommé. Type Plante;Grass Tera;Use shard for type Grass
+electric_tera_shard;Téra Électrik;none;electric;0;Éclat consommé. Type Électrik;Electric Tera;Use shard for type Electric
+psychic_tera_shard;Téra Psy;none;psychic;0;Éclat consommé. Type Psy;Psychic Tera;Use shard for type Psychic
+ice_tera_shard;Téra Glace;none;ice;0;Éclat consommé. Type Glace;Ice Tera;Use shard for type Ice
+dragon_tera_shard;Téra Dragon;none;dragon;0;Éclat consommé. Type Dragon;Dragon Tera;Use shard for type Dragon
+dark_tera_shard;Téra Ténèbres;none;dark;0;Éclat consommé. Type Ténèbres;Dark Tera;Use shard for type Dark
+fairy_tera_shard;Téra Fée;none;fairy;0;Éclat consommé. Type Fée;Fairy Tera;Use shard for type Fairy
+max_atk;Max Assaut;none;;0;Dynamax +10 % de dégâts;Max Assault;Dynamax damage +10%
+max_def;Max Rempart;none;;0;Dynamax : Défense +1;Max Bastion;Dynamax: Defense +1
+max_speed;Max Turbo;none;;0;Dynamax : Vitesse +1;Max Turbo;Dynamax: Speed +1
+max_spd;Max Barrière;none;;0;Dynamax : Déf. Spé. +1;Max Barrier;Dynamax: Sp. Def +1
+max_soup;Maxi Soupe;none;;0;Active le facteur Gigamax;Max Soup;Grants Gigantamax factor

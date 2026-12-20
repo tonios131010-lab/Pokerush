@@ -5,23 +5,23 @@ AIR_LOCK;Air Lock;1;Annule les effets de la météo;Cancels the effects of weath
 ANALYTIC;Analyste;1;+30 % en agissant en dernier;+30 % when moving last
 ANGER_POINT;Colérique;1;Coup critique reçu : ATQ max.;Hit by a critical: max ATTACK
 ANTICIPATION;Anticipation;0;Sans effet ici;No effect in this game
-AURA_GUARD;Aura Garde;0;Sans effet ici;No effect in this game
+AURA_GUARD;Aura Garde;1;Dégâts de contact divisés par deux;Halves contact damage
 BAD_DREAMS;Mauvais Rêve;1;L'ennemi endormi perd 1/8 PV;Sleeping foe loses 1/8 HP
 BERSERK;Berserk;1;Sous 1/2 PV : ATQ. SPÉ. +1;Below 1/2 HP: SP. ATK +1
 BIG_PECKS;Cœur de Coq;1;Sa DÉFENSE ne peut baisser;Its DEFENSE cannot be lowered
 BLAZE;Brasier;1;Feu +50 % sous 1/3 des PV;Fire +50 % below 1/3 HP
-BULLETPROOF;Pare-Balles;0;Sans effet ici;No effect in this game
+BULLETPROOF;Pare-Balles;1;Bloque les attaques de balle;Blocks ball and bomb moves
 CHLOROPHYLL;Chlorophylle;1;VITESSE ×2 au soleil;SPEED ×2 in sunshine
 CLEAR_BODY;Corps Sain;1;Ses stats ne peuvent baisser;Its stats cannot be lowered
 CLOUD_NINE;Ciel Gris;1;Annule les effets de la météo;Cancels the effects of weather
 COMPETITIVE;Battant;1;Stat baissée : ATQ. SPÉ. +2;Stat lowered: SP. ATK +2
 CONTRARY;Contestation;1;Inverse ses changements de stats;Reverses its stat changes
 CORROSION;Corrosion;1;Empoisonne même Acier et Poison;Poisons even Steel and Poison
-CURSED_BODY;Corps Maudit;0;Sans effet ici;No effect in this game
+CURSED_BODY;Corps Maudit;1;30% de bloquer la capacité reçue;30% chance to disable a move
 CUTE_CHARM;Joli Sourire;0;Sans effet ici;No effect in this game
 DAMP;Moiteur;1;Empêche les explosions;Prevents explosions
 DARK_AURA;Aura Ténébr.;1;Ténèbres +33 % pour tous;Dark +33 % for everyone
-DAUNTLESS_SHIELD;Bouclier In.;1;DÉFENSE +1 à l'entrée;DEFENSE +1 on entry
+DAUNTLESS_SHIELD;Bouclier In.;1;DÉF +1 à la première entrée;Defense +1 on first entry
 DEFIANT;Acharné;1;Stat baissée : ATTAQUE +2;Stat lowered: ATTACK +2
 DOWNLOAD;Télécharge;1;ATQ. ou ATQ. SPÉ. +1 à l'entrée;ATK or SP. ATK +1 on entry
 DRAGONIZE;Draconisation;1;Normal devient Dragon, +20 %;Normal moves become Dragon, +20 %
@@ -31,36 +31,36 @@ EARLY_BIRD;Matinal;1;Se réveille deux fois plus vite;Wakes up twice as fast
 EELEVATE;Ohmlévitation;1;Immunisé au Sol ;"Immune to Ground; KO: stat +1"
 EFFECT_SPORE;Pose Spore;1;Contact : peut endormir, etc.;Contact: may cause sleep, etc.
 ELECTRIC_SURGE;Créa-Élec;1;Crée un Champ Électrifié;Sets up Electric Terrain
-EMERGENCY_EXIT;Escampette;0;Sans effet ici;No effect in this game
+EMERGENCY_EXIT;Repli Tactique;1;Se retire à mi-PV après un coup;Switches out at half HP after a hit
 FAIRY_AURA;Aura Féérique;1;Fée +33 % pour tous;Fairy +33 % for everyone
 FILTER;Filtre;1;Super efficace : dégâts -25 %;Super effective: -25 % damage
 FIRE_MANE;Crinière Feu;1;Attaques Feu +50 %;Fire moves +50 %
 FLAME_BODY;Corps Ardent;1;Contact : peut brûler;Contact: may burn
 FLASH_FIRE;Torche;1;Absorbe le Feu et s'en renforce;Absorbs Fire and gets stronger
-FRISK;Fouille;0;Sans effet ici;No effect in this game
+FRISK;Fouille;1;Révèle les objets ennemis en entrant;Reveals foe items on entry
 FULL_METAL_BODY;Métallo-Garde;1;Ses stats ne peuvent baisser;Its stats cannot be lowered
 GALE_WINGS;Ailes Bourr.;1;PV max : attaques Vol en premier;Full HP: Flying moves go first
-GLUTTONY;Gloutonnerie;0;Sans effet ici;No effect in this game
+GLUTTONY;Gloutonnerie;1;Baie à seuil dès la moitié des PV;Pinch berry at half HP
 GOOD_AS_GOLD;Corps en Or;1;Immunisé aux attaques de statut;Immune to status moves
 GOOEY;Poisseux;1;Contact : VITESSE ennemie -1;Contact: foe's SPEED -1
 GRASSY_SURGE;Créa-Herbe;1;Crée un Champ Herbu;Sets up Grassy Terrain
 GUTS;Cran;1;Avec un statut : ATTAQUE ×1,5;With a status: ATTACK ×1.5
 HADRON_ENGINE;Moteur Hadron;1;Champ Électrifié, ATQ.S ×1,33;Electric Terrain, SP. ATK ×1.33
-HEALER;Cœur Soin;0;Sans effet ici;No effect in this game
-HEAVY_METAL;Heavy Metal;0;Sans effet ici;No effect in this game
+HEALER;Cœur Soin;1;30% de guérir l'allié en fin de tour;30% to heal ally status each turn
+HEAVY_METAL;Heavy Metal;1;Poids doublé;Doubles weight
 HUGE_POWER;Coloforce;1;ATTAQUE ×2;ATTACK ×2
 HUSTLE;Agitation;1;ATQ. ×1,5, précision -20 %;ATK ×1.5, accuracy -20 %
 HYDRATION;Hydratation;1;Guérit son statut sous la pluie;Heals its status in the rain
 HYPER_CUTTER;Hyper Cutter;1;Son ATTAQUE ne peut baisser;Its ATTACK cannot be lowered
 ICE_BODY;Corps Gel;1;Récupère 1/16 PV sous la neige;Recovers 1/16 HP in snow
-ILLUMINATE;Lumiattir.;0;Sans effet ici;No effect in this game
+ILLUMINATE;Lumiattir.;1;Ignore les hausses d'esquive;Ignores evasion boosts
 IMMUNITY;Vaccin;1;Ne peut être empoisonné;Cannot be poisoned
 INFILTRATOR;Infiltration;1;Ignore murs et clones;Ignores screens and substitutes
-INNARDS_OUT;Expuls'Organ;0;Sans effet ici;No effect in this game
+INNARDS_OUT;Expuls'Organ;1;À terre, rend les PV perdus en dégâts;On KO deals the HP lost
 INNER_FOCUS;Attention;1;N'a jamais peur, ni d'Intimidation;Never flinches, ignores Intimidate
 INSOMNIA;Insomnia;1;Ne peut s'endormir;Cannot fall asleep
 INTIMIDATE;Intimidation;1;Entrée : ATTAQUE ennemie -1;Entry: foe's ATTACK -1
-INTREPID_SWORD;Lame Indompt.;1;ATTAQUE +1 à l'entrée;ATTACK +1 on entry
+INTREPID_SWORD;Lame Indompt.;1;ATQ +1 à la première entrée;Attack +1 on first entry
 IRON_BARBS;Épine de Fer;1;Contact : l'ennemi perd 1/8 PV;Contact: attacker loses 1/8 HP
 IRON_FIST;Poing de Fer;1;Coups de poing +20 %;Punching moves +20 %
 JUSTIFIED;Cœur Noble;1;Touché par Ténèbres : ATQ +1;Hit by Dark: ATK +1
@@ -70,11 +70,11 @@ LEAF_GUARD;Feuille Garde;1;Aucun statut au soleil;No status in sunshine
 LEVITATE;Lévitation;1;Immunisé aux attaques Sol;Immune to Ground moves
 LIBERO;Libéro;1;Prend le type de son attaque;Takes the type of its move
 LIGHTNING_ROD;Paratonnerre;1;Absorbe l'Électrik : ATQ.S +1;Absorbs Electric: SP. ATK +1
-LIGHT_METAL;Light Metal;0;Sans effet ici;No effect in this game
+LIGHT_METAL;Light Metal;1;Poids divisé par deux;Halves weight
 LIMBER;Échauffement;1;Ne peut être paralysé;Cannot be paralyzed
 LIQUID_VOICE;Hydrophonie;1;Attaques sonores de type Eau;Sound moves become Water
 LONG_REACH;Longue Portée;1;Ses attaques ne font pas contact;Its moves make no contact
-MAGICIAN;Magicien;0;Sans effet ici;No effect in this game
+MAGICIAN;Magicien;1;Vole un objet en frappant sans objet;Steals item when hitting empty-handed
 MAGIC_BOUNCE;Miroir Magik;1;Renvoie les attaques de statut;Reflects status moves
 MAGIC_GUARD;Garde Magik;1;Ne perd de PV que par attaques;Only loses HP to attacks
 MAGNET_PULL;Magnépiège;1;Empêche l'Acier ennemi de fuir;Stops foe Steel types fleeing
@@ -82,15 +82,15 @@ MARVEL_SCALE;Écaille Spé.;1;Avec un statut : DÉFENSE ×1,5;With a status: DEF
 MEGA_LAUNCHER;Méga Blaster;1;Attaques d'onde +50 %;Pulse moves +50 %
 MEGA_SOL;Méga Soleil;1;Attaque comme au soleil;Attacks as if in sunshine
 MERCILESS;Cruauté;1;Critique sur un ennemi empoisonné;Always crits a poisoned foe
-MINUS;Moins;0;Sans effet ici;No effect in this game
+MINUS;Moins;1;ATQ Spé ×1,5 avec Plus ou Moins;Sp. Atk ×1.5 with Plus or Minus
 MIRROR_ARMOR;Armure Miroir;1;Renvoie les baisses de stats;Bounces back stat drops
-MOLD_BREAKER;Brise Moule;1;Ignore les talents ennemis;Ignores the foe's ability
+MOLD_BREAKER;Brise Moule;1;Ignore certains talents défensifs;Bypasses some defensive abilities
 MOTOR_DRIVE;Motorisé;1;Absorbe l'Électrik : VIT +1;Absorbs Electric: SPEED +1
 MOXIE;Impudence;1;Met K.O. : ATTAQUE +1;KOs a foe: ATTACK +1
 MULTISCALE;Multiécaille;1;PV max : dégâts reçus /2;Full HP: damage taken halved
 NATURAL_CURE;Médic Nature;1;Guérit son statut en sortant;Heals its status when switching
 NO_GUARD;Annule Garde;1;Toutes les attaques touchent;Every move hits
-OBLIVIOUS;Benêt;0;Sans effet ici;No effect in this game
+OBLIVIOUS;Benêt;1;Bloque Intimidation et Provoc;Blocks Intimidate and Taunt
 ORICHALCUM_PULSE;Pouls Orich.;1;Fait briller le soleil, ATQ +33 %;Summons sunlight, ATK +33 %
 OVERCOAT;Envelocape;1;Ignore météo et poudres;Ignores weather and powders
 OVERGROW;Engrais;1;Plante +50 % sous 1/3 des PV;Grass +50 % below 1/3 HP
@@ -99,7 +99,7 @@ PARENTAL_BOND;Amour Filial;1;Frappe 2 fois (2e coup : 25 %);Hits twice (2nd hit:
 PICKPOCKET;Pickpocket;0;Sans effet ici;No effect in this game
 PIERCING_DRILL;Foreuse;1;Le contact traverse les Abri;Contact goes through Protect
 PIXILATE;Peau Féérique;1;Normal devient Fée, +20 %;Normal moves become Fairy, +20 %
-PLUS;Plus;0;Sans effet ici;No effect in this game
+PLUS;Plus;1;ATQ Spé ×1,5 avec Plus ou Moins;Sp. Atk ×1.5 with Plus or Minus
 POISON_HEAL;Soin Poison;1;Empoisonné : récupère 1/8 PV;Poisoned: recovers 1/8 HP
 POISON_POINT;Point Poison;1;Contact : peut empoisonner;Contact: may poison
 PRANKSTER;Farceur;1;Attaques de statut en premier;Status moves go first
@@ -135,8 +135,8 @@ SOLAR_POWER;Force Soleil;1;Soleil : ATQ.S ×1,5, perd des PV;Sun: SP. ATK ×1.5,
 SOLID_ROCK;Solide Roc;1;Super efficace : dégâts -25 %;Super effective: -25 % damage
 SOUNDPROOF;Anti-Bruit;1;Immunisé aux attaques sonores;Immune to sound moves
 SPEED_BOOST;Turbo;1;VITESSE +1 à chaque tour;SPEED +1 every turn
-STALL;Frein;0;Sans effet ici;No effect in this game
-STALWART;Nerfs d'Acier;0;Sans effet ici;No effect in this game
+STALL;Frein;1;Agit en dernier à priorité égale;Last in its priority bracket
+STALWART;Nerfs d'Acier;1;Ignore la redirection;Ignores redirection
 STATIC;Statik;1;Contact : peut paralyser;Contact: may paralyze
 STEADFAST;Impassible;1;A peur : VITESSE +1;Flinches: SPEED +1
 STRONG_JAW;Prognathe;1;Morsures +50 %;Biting moves +50 %
@@ -147,9 +147,9 @@ SUPREME_OVERLORD;Général Supr.;1;+10 % par allié K.O.;+10 % per fainted ally
 SWARM;Essaim;1;Insecte +50 % sous 1/3 des PV;Bug +50 % below 1/3 HP
 SWIFT_SWIM;Glissade;1;VITESSE ×2 sous la pluie;SPEED ×2 in the rain
 SYNCHRONIZE;Synchro;1;Renvoie brûlure, poison, paralysie;Passes on burn, poison, paralysis
-TANGLED_FEET;Pieds Confus;0;Sans effet ici;No effect in this game
+TANGLED_FEET;Pieds Confus;1;Confusion : esquive accrue;Raises evasion when confused
 TECHNICIAN;Technicien;1;Attaques de 60 ou moins +50 %;Moves of 60 or less +50 %
-TELEPATHY;Télépathe;0;Sans effet ici;No effect in this game
+TELEPATHY;Télépathe;1;Évite les attaques de son allié;Avoids damaging moves from ally
 TERAVOLT;Téra-Voltage;1;Ignore les talents ennemis;Ignores the foe's ability
 THERMAL_EXCHANGE;Thermodynam.;1;Pas de brûlure ;"No burns; hit by Fire: ATK +1"
 THICK_FAT;Isograisse;1;Feu et Glace reçus /2;Fire and Ice taken /2
@@ -222,36 +222,36 @@ PASTEL_VEIL;Voile Pastel;1;Ne peut être empoisonné;Cannot be poisoned
 SPICY_SPRAY;Spray Piquant;1;Touché : brûle l'attaquant;Hit: burns the attacker
 TRUANT;Absentéisme;1;N'agit qu'un tour sur deux;Only acts every other turn
 RUN_AWAY;Fuite;0;Sans effet ici;No effect in this game
-STENCH;Puanteur;0;Sans effet ici;No effect in this game
-WONDER_SKIN;Peau Miracle;0;Sans effet ici;No effect in this game
-RATTLED;Phobique;0;Sans effet ici;No effect in this game
+STENCH;Puanteur;1;Peut apeurer la cible;May cause flinching
+WONDER_SKIN;Peau Miracle;1;Précision des statuts limitée;Limits status move accuracy
+RATTLED;Phobique;1;VIT +1 contre certains types;Speed rises against certain types
 HARVEST;Récolte;0;Sans effet ici;No effect in this game
-MOODY;Lunatique;0;Sans effet ici;No effect in this game
-ILLUSION;Illusion;0;Sans effet ici;No effect in this game
-SOUL_HEART;Animacœur;0;Sans effet ici;No effect in this game
+MOODY;Lunatique;1;Chaque tour, une stat +2 et une -1;Each turn one stat +2 and one -1
+ILLUSION;Illusion;1;Imite le dernier allié valide;Looks like last healthy ally
+SOUL_HEART;Animacœur;1;ATQ Spé +1 par K.O.;Sp. Atk +1 per faint
 WIND_POWER;Turbine;0;Sans effet ici;No effect in this game
-MYCELIUM_MIGHT;Force Mycélium;0;Sans effet ici;No effect in this game
-COSTAR;Costar;0;Sans effet ici;No effect in this game
+MYCELIUM_MIGHT;Force Mycélium;1;Statut lent ignorant certains talents;Slow status moves bypass abilities
+COSTAR;Costar;1;Copie les variations de son allié;Copies ally stat changes
 CUD_CHEW;Ruminant;0;Sans effet ici;No effect in this game
 ELECTROMORPHOSIS;Dynamo;0;Sans effet ici;No effect in this game
 ZEN_MODE;Mode Transe;0;Sans effet ici;No effect in this game
-MUMMY;Momie;0;Sans effet ici;No effect in this game
-STANCE_CHANGE;Déclic Tactique;0;Sans effet ici;No effect in this game
+MUMMY;Momie;1;Transmet Momie au contact;Spreads Mummy on contact
+STANCE_CHANGE;Déclic Tactique;1;Forme Lame ou Bouclier selon le coup;Blade or Shield based on move
 AROMA_VEIL;Aroma-Voile;0;Sans effet ici;No effect in this game
-AURA_BREAK;Aura Inversée;0;Sans effet ici;No effect in this game
-DISGUISE;Fantômasque;0;Sans effet ici;No effect in this game
-CHEEK_POUCH;Bajoues;0;Sans effet ici;No effect in this game
-SAND_SPIT;Expul'Sable;0;Sans effet ici;No effect in this game
-GULP_MISSILE;Dégobage;0;Sans effet ici;No effect in this game
-PROPELLER_TAIL;Hélice Caudale;0;Sans effet ici;No effect in this game
+AURA_BREAK;Aura Inversée;1;Inverse les auras Fée et Ténèbres;Reverses Dark and Fairy Aura
+DISGUISE;Fantômasque;1;Absorbe un coup et perd 1/8 des PV;Takes one hit at a cost of 1/8 HP
+CHEEK_POUCH;Bajoues;1;Certaines baies soignent 1/3 en plus;Extra healing from some berries
+SAND_SPIT;Expul'Sable;1;Tempête de sable si touché;Sandstorm when hit
+GULP_MISSILE;Dégobage;1;Surf et Plongée chargent une riposte;Surf and Dive load a counterattack
+PROPELLER_TAIL;Hélice Caudale;1;Ignore la redirection;Ignores redirection
 PERISH_BODY;Corps Condamné;0;Sans effet ici;No effect in this game
-WANDERING_SPIRIT;Âme Vagabonde;0;Sans effet ici;No effect in this game
-POWER_SPOT;Cercle Énergie;0;Sans effet ici;No effect in this game
-CURIOUS_MEDICINE;Médecine Étr.;0;Sans effet ici;No effect in this game
-RIPEN;Mûrissement;0;Sans effet ici;No effect in this game
+WANDERING_SPIRIT;Âme Vagabonde;1;Échange les talents au contact;Swaps abilities on contact
+POWER_SPOT;Cercle Énergie;1;Puissance de son allié +30 %;Ally move power +30%
+CURIOUS_MEDICINE;Médecine Étr.;1;Efface les variations de son allié;Resets ally stat changes
+RIPEN;Mûrissement;1;Double l'effet de certaines baies;Doubles some berry effects
 NEUTRALIZING_GAS;Gaz Inhibiteur;0;Sans effet ici;No effect in this game
-STAKEOUT;Filature;0;Sans effet ici;No effect in this game
-WIND_RIDER;Aéroporté;0;Sans effet ici;No effect in this game
+STAKEOUT;Filature;1;Attaque doublée sur une entrée;Double offense against switch-ins
+WIND_RIDER;Aéroporté;1;ATQ +1 si touché par le vent;Attack +1 when hit by wind
 MULTITYPE;Multitype;1;Son type suit la Plaque tenue;Its type follows its Plate
 RKS_SYSTEM;Système Alpha;1;Son type suit la ROM tenue;Its type follows its Memory
 TOXIC_CHAIN;Chaîne Toxique;1;30 % : empoisonne gravement la cible;30 %: badly poisons the target
@@ -280,20 +280,27 @@ SLOW_START;Début Calme;1;5 premiers tours : ATQ et VIT /2;First 5 turns: ATK an
 SUPERSWEET_SYRUP;Nectar Sucré;1;Entrée : ESQUIVE ennemie -1;Entry: foe's EVASION -1
 POISON_PUPPETEER;Emprise Toxique;1;Ses poisons rendent aussi confus;Its poison also confuses
 LINGERING_AROMA;Odeur Tenace;1;Contact : l'ennemi prend ce talent;Contact: foe gets this ability
-HUNGER_SWITCH;Déclic Fringal;0;Change de forme chaque tour;Changes form every turn
+HUNGER_SWITCH;Déclic Fringal;1;Change la forme et le type de Roue Libre;Changes form and Aura Wheel type
 FOREWARN;Prédiction;0;Devine les attaques adverses;Foresees the foe's moves
 PICKUP;Ramassage;0;Ramasse des objets hors combat;Picks up items outside battle
-DANCER;Danseuse;0;Aime les danses;Loves dancing
+DANCER;Danseuse;1;Recopie les danses sans dépenser de PP;Copies dances without spending PP
 SYMBIOSIS;Symbiose;0;Partage ses objets en duo;Shares items in doubles
 HONEY_GATHER;Cherche Miel;0;Récolte du miel hors combat;Gathers honey outside battle
 RECEIVER;Receveur;0;Reprend le talent d'un allié en duo;Takes an ally's ability
 POWER_OF_ALCHEMY;Chimie Puiss.;0;Reprend le talent d'un allié en duo;Takes an ally's ability
-ZERO_TO_HERO;Supermutation;0;Change de forme hors combat;Changes form outside battle
-HOSPITALITY;Hospitalité;0;Soigne un allié en duo;Heals an ally in doubles
-MIMICRY;Mimétisme;0;Son type suit le champ;Its type follows the terrain
-FORECAST;Météo;0;Change de forme selon la météo;Changes form with the weather
-SCHOOLING;Banc;0;Forme Banc en groupe;School Form in a group
-FRIEND_GUARD;Garde Amie;0;Protège un allié en duo;Protects an ally in doubles
-OPPORTUNIST;Opportuniste;0;Copie les hausses de stats ennemies;Copies the foe's stat boosts
+ZERO_TO_HERO;Supermutation;1;Forme Super après un retrait;Hero Form after switching out
+HOSPITALITY;Hospitalité;1;Soigne 1/4 des PV de son allié;Restores 1/4 of ally HP
+MIMICRY;Mimétisme;1;Son type suit le champ;Its type follows the terrain
+FORECAST;Météo;1;Son type suit la météo;Changes type with the weather
+SCHOOLING;Banc;1;Forme Banc au-dessus de 25 % des PV;School Form above 25% HP
+FRIEND_GUARD;Garde Amie;1;Allié : dégâts reçus réduits de 25 %;Ally takes 25% less damage
+OPPORTUNIST;Opportuniste;1;Copie les hausses de stats ennemies;Copies the foe's stat boosts
 COMMANDER;Commandant;0;Commande un allié en duo;Commands an ally in doubles
-TERA_SHIFT;Téra-Mutation;0;Change de forme en combat;Changes form in battle
+TERA_SHIFT;Téra-Mutation;1;Prend sa forme Téracristal en entrant;Changes to Terastal form on entry
+TERA_SHELL;Téra-Carapace;1;Résiste aux attaques à PV max;Resists attacks when at full HP
+IMPOSTER;Imposteur;1;Copie le rival en entrant;Copies the foe on entry
+WONDER_GUARD;Garde Mystik;1;Seuls les coups super efficaces passent;Only supereffective hits get through
+BATTERY;Batterie;1;Coups spéciaux du partenaire ×1,3;Powers up ally special moves by 30%
+WIMP_OUT;Escampette;1;Se retire à mi-PV après un coup;Switches out at half HP after a hit
+SHIELDS_DOWN;Bouclier-Carcan;1;Brise sa carapace à mi-PV;Shell breaks at half HP
+BALL_FETCH;Ramasse Ball;0;Sans effet en combat de dresseurs;No effect in trainer battles

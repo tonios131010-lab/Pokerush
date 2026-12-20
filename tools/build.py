@@ -18,9 +18,7 @@ ROOT = Path(__file__).resolve().parent.parent
 BUILD = ROOT / "build"
 GEN = BUILD / "gen"
 NWLINK = ["--yes", "--", "nwlink@1.0.0"]
-# N0120 : 2,5 Mo pour les applications d'après l'utilisateur (l'ancienne limite prudente était
-# 2 031 616 o) ; on garde ~100 Ko de marge.
-FLASH_BUDGET = 2400000
+FLASH_BUDGET = 2031616 + 500000  # N0120, enveloppe étendue
 RAM_BUDGET = 131072
 
 CFLAGS = [
@@ -41,9 +39,18 @@ LDFLAGS = [
 
 def tool(name):
     path = shutil.which(name)
+    if not path and name.startswith("arm-none-eabi-"):
+        path = next((str(p) for p in (BUILD / "toolchain").glob(f"*/bin/{name}.exe")), None)
     if not path:
         sys.exit(f"{name} est introuvable : voir les prérequis dans README.md")
     return path
+
+
+def nwlink():
+    local = BUILD / "toolchain" / "node_modules" / "nwlink" / "bin" / "nwlink"
+    if local.is_file():
+        return [tool("node"), str(local)]
+    return [tool("npx"), *NWLINK]
 
 
 def run(cmd, capture=False):
@@ -62,34 +69,41 @@ def newer(target, sources):
 
 
 def main(argv):
-    diag = len(argv) > 1 and argv[1] == "diag"
-    name = "prdiag" if diag else "pokerush"
-    gcc, npx = tool("arm-none-eabi-gcc"), tool("npx")
+    mode = argv[1] if len(argv) > 1 else ""
+    if mode not in ("", "diag", "boss10"):
+        sys.exit("Usage : python tools/build.py [diag|boss10]")
+    name = {"diag": "prdiag", "boss10": "pokerush-boss10-vgc"}.get(mode, "pokerush")
+    gcc, nw = tool("arm-none-eabi-gcc"), nwlink()
     BUILD.mkdir(exist_ok=True)
 
-    sources = [ROOT / "tools" / "convert_assets.py", ROOT / "tools" / "expansion.py", ROOT / "assets" / "manifest.json",
-               ROOT / "data" / "roster.csv"]
+    sources = [ROOT / "tools" / "menu_icons.py", ROOT / "tools" / "convert_assets.py", ROOT / "data" / "items.csv", ROOT / "tools" / "gen_data.py", ROOT / "tools" / "expansion.py", ROOT / "assets" / "manifest.json",
+               ROOT / "data" / "roster.csv", ROOT / "data" / "duel.csv"]
     sources += list((ROOT / "assets").rglob("*.png")) + list((ROOT / "assets").rglob("*.gif"))
+    sources += list((ROOT / "vendor/pokeemerald-expansion-master/graphics/battle_anims/sprites").glob("*.png"))
     if newer(GEN / "assets.c", sources):
         run([sys.executable, "tools/convert_assets.py", "assets", str(GEN)])
-    data = [ROOT / "tools" / "gen_data.py", ROOT / "tools" / "expansion.py"] + list((ROOT / "data").glob("*.csv"))
-    if newer(GEN / "data.c", data):
+    data = [ROOT / "tools" / name for name in ("gen_data.py", "expansion.py", "stat_overrides.py", "move_overrides.py", "tuning.py")]
+    data += list((ROOT / "data").glob("*.txt")) + list((ROOT / "data").glob("*.csv")) + list((ROOT / "data").glob("*_overrides.json"))
+    if not (GEN / "bosses.inc").exists() or newer(GEN / "data.c", data):
         run([sys.executable, "tools/gen_data.py", "data", str(GEN)])
 
     icon = BUILD / "icon.o"
     if newer(icon, [ROOT / "assets" / "icon.png"]):
-        run([npx] + NWLINK + ["png-icon-o", "assets/icon.png", str(icon)])
+        run(nw + ["png-icon-o", "assets/icon.png", str(icon)])
 
     # (nwlink met le chemin de eadk.h entre guillemets)
-    out = run([npx] + NWLINK + ["eadk-cflags-device"], capture=True)
+    out = run(nw + ["eadk-cflags-device"], capture=True)
     eadk = [a.strip('"') for a in re.findall(r'"[^"]*"|\S+', out)]
     src = sorted(p for p in (ROOT / "src").rglob("*.c"))
-    if diag:
+    if mode == "diag":
         src = [s for s in src if s.name != "main.c"] + [ROOT / "tests" / "diag.c"]
+    if mode == "boss10":
+        src = [s for s in src if s.name not in ("main.c", "storage.c")]
+        src += [ROOT / "tests" / "boss10_vgc.c", ROOT / "tests" / "storage_disabled.c"]
     src += [GEN / "assets.c", GEN / "data.c"]
 
     # Chaque fichier donne un objet LTO ; on ne recompile que ce qui a changé (assets.c est gros).
-    headers = list((ROOT / "src").rglob("*.h")) + [GEN / "assets.h", GEN / "data.h"]
+    headers = list((ROOT / "src").rglob("*.inc")) + list((ROOT / "src").rglob("*.h")) + [GEN / "assets.h", GEN / "data.h", GEN / "bosses.inc"]
     objs = []
     for s in src:
         obj = BUILD / "obj" / (s.stem + ".o")
@@ -104,7 +118,7 @@ def main(argv):
 
     size = run([tool("arm-none-eabi-size"), str(nwa)], capture=True).splitlines()[1].split()
     ram = int(size[1]) + int(size[2])
-    run([npx] + NWLINK + ["nwa-bin", str(nwa), str(binf)])
+    run(nw + ["nwa-bin", str(nwa), str(binf)])
     flash = binf.stat().st_size
     print(f"FLASH  {flash} / {FLASH_BUDGET} octets" + ("" if flash <= FLASH_BUDGET else "  BUDGET DÉPASSÉ"))
     print(f"RAM    {ram} / {RAM_BUDGET} octets (data + bss)" + ("" if ram <= RAM_BUDGET else "  BUDGET DÉPASSÉ"))

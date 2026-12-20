@@ -1,0 +1,27 @@
+POKÉRUSH 1.0  •  NumWorks
+
+Avant le transfert
+Sauvegarde tes scripts Python et tes applications additionnelles. Le transfert peut remplacer les applications déjà présentes. Pour conserver tes parties, garde carnet.py, pokemon.py, pokemon2.py, pokemon3.py et les fichiers pr_reprise1.py à pr_reprise3.py qui existent sur ta calculatrice.
+
+Installation
+1. Branche la calculatrice par USB et ouvre https://my.numworks.com/apps
+2. Sélectionne PokeRush-1.0.nwa et vérifie la place disponible.
+3. Lance l’installation, choisis la calculatrice et attends la fin du transfert.
+4. Depuis l’accueil, ouvre PokeRush 1.0. Aucun script de test à importer.
+
+Première partie
+Choisis ton emplacement puis ta mécanique. Les trois starters proposés en dépendent. La Téra et le Dynamax sont disponibles dès le début. Pour les voies Méga et Z, passe le premier boss pour obtenir la récompense associée.
+
+Commandes utiles
+Flèches    Se déplacer et choisir une cible
+OK         Valider
+Retour     Annuler ou revenir
+XNT        Consulter les détails quand l’écran le propose
+Shift      Préparer la mécanique pendant le choix d’une attaque
+Var        Changer la vitesse en combat
+Boîte à outils    Demander un retour au titre
+EXE        Continuer après la victoire contre un boss
+
+En cas de double K.O. des deux équipes entières, rejoue le combat. La manche n’accorde aucune récompense.
+
+Jeu amateur indépendant. Crédits des ressources Emerald Expansion dans l’archive des sources.

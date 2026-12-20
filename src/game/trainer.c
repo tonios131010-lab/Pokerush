@@ -5,6 +5,8 @@
 #include "data.h"
 #include "game/battle.h"
 
+bool trainer_pre_evolutions;
+
 const uint16_t starter_species[STARTER_COUNT] = {
     SPECIES_VENUSAUR,    SPECIES_CHARIZARD,  SPECIES_BLASTOISE, SPECIES_MEGANIUM,  SPECIES_TYPHLOSION, SPECIES_FERALIGATR,
     SPECIES_SCEPTILE,    SPECIES_BLAZIKEN,   SPECIES_SWAMPERT,  SPECIES_TORTERRA,  SPECIES_INFERNAPE,  SPECIES_EMPOLEON,
@@ -43,6 +45,7 @@ static const Style styles[NUM_ARCHETYPES] = {
                      {ITEM_CHOICE_BAND, ITEM_CHOICE_SPECS, ITEM_CHOICE_SCARF}},
     [ARCH_MONOTYPE] = {WEATHER_NONE, {0}, {ITEM_LEFTOVERS, ITEM_LIFE_ORB, ITEM_SITRUS_BERRY}},
     [ARCH_TRICK_ROOM] = {WEATHER_NONE, {MOVE_TRICK_ROOM, MOVE_BODY_PRESS, MOVE_GIGA_IMPACT}, {ITEM_LIFE_ORB, ITEM_SITRUS_BERRY}},
+    [ARCH_TAILWIND] = {WEATHER_NONE, {MOVE_TAILWIND, MOVE_HURRICANE, MOVE_DRAGON_DANCE}, {ITEM_LIFE_ORB, ITEM_LEFTOVERS}},
     [ARCH_HAZARDS] = {WEATHER_NONE, {MOVE_STEALTH_ROCK, MOVE_SPIKES, MOVE_TOXIC_SPIKES, MOVE_DRAGON_TAIL, MOVE_ROAR,
                                      MOVE_WHIRLWIND, MOVE_RAPID_SPIN}, {ITEM_HEAVY_BOOTS, ITEM_ROCKY_HELMET, ITEM_LEFTOVERS}},
 };
@@ -65,22 +68,57 @@ static bool favorite(uint8_t arch, uint16_t move) {
 }
 
 uint8_t species_stone(uint16_t species) {
-  for (int i = NUM_BASE_SPECIES; i < NUM_SPECIES; i++)
+  for (int i = NUM_BASE_SPECIES; i < DUEL_START; i++)
     if (species_info[i].is_mega && species_info[i].mega_base == species) return (uint8_t)species_info[i].stone;
   return ITEM_NONE;
 }
 
+static bool carrier(const Pokemon *p) {
+  return p->gmax || p->tera_choice || z_usable(p,p->item) || mega_form(p->species,p->item)>=0;
+}
+
+/* Preserve the boss lead and ace, or replace the lowest ranked regular pick. */
+static void keep_carrier(const Trainer *t, Team *out) {
+  if (!t->mega || out->count!=4) return;
+  for (int i=0;i<4;i++) if (carrier(&out->mon[i])) return;
+  for (int i=0;i<t->team.count;i++) {
+    if (!carrier(&t->team.mon[i])) continue;
+    out->mon[t->boss ? 2 : 3]=t->team.mon[i];
+    return;
+  }
+}
+
 void trainer_bring(const Trainer *t, const Team *opponent, int n, Team *out) {
+  if (t->boss) {
+    /* Deux titulaires, un soutien et l'as, sans contre-sélection selon le joueur. */
+    *out = t->team;
+    if (out->count > n && n > 0) {
+      if(n==4 && out->count==6 && (t->roll&1)){
+        out->mon[1]=t->team.mon[3];
+        out->mon[2]=t->team.mon[t->stage==100 && trainer_difficulty==DIFF_NORMAL?1:4];
+      }
+      out->mon[n-1] = out->mon[out->count-1];
+      if(n==4 && t->stage==90 && trainer_difficulty!=DIFF_HARD && !carrier(&out->mon[0]))out->mon[0].item=0;
+      if(n==4 && t->stage>=96 && t->stage<=100 && trainer_difficulty==DIFF_NORMAL)
+        out->mon[1].training=0;
+      if(n==4 && t->stage==100 && trainer_difficulty==DIFF_NORMAL)
+        out->mon[0].training=out->mon[1].training=0;
+      out->count = n;
+      keep_carrier(t,out);
+    }
+    return;
+  }
   int score[TEAM_MAX];
   for (int i = 0; i < t->team.count; i++) {
     const Pokemon *p = &t->team.mon[i];
     const SpeciesInfo *s = sp_info(p->species);
-    score[i] = s->tier * 10 + (item_info[p->item].effect == ITEM_EFFECT_MEGA_STONE && t->mega ? 40 : 0);
+    score[i] = s->tier * 10 + ((item_info[p->item].effect == ITEM_EFFECT_MEGA_STONE || p->item>=ITEM_MAX_BAND) && t->mega ? 40 : 0);
     for (int j = 0; j < opponent->count; j++) { /* ses types contre ceux d'en face */
       const SpeciesInfo *o = sp_info(opponent->mon[j].species);
-      for (int k = 0; k < 2; k++) {
+      for (int k = 0; k < (s->type1 == s->type2 ? 1 : 2); k++) {
         uint8_t a = (uint8_t)(k ? s->type2 : s->type1);
-        int e = type_effect(a, (uint8_t)o->type1) * (o->type2 != o->type1 ? type_effect(a, (uint8_t)o->type2) : 2);
+        static const uint8_t mult[] = {0, 1, 2, 4};
+        int e = mult[type_effect(a, (uint8_t)o->type1)] * (o->type2 != o->type1 ? mult[type_effect(a, (uint8_t)o->type2)] : 2);
         score[i] += e > 4 ? 6 : e < 4 ? -3 : 0;
       }
     }
@@ -95,11 +133,12 @@ void trainer_bring(const Trainer *t, const Team *opponent, int n, Team *out) {
     used[best] = true;
     out->mon[out->count++] = t->team.mon[best];
   }
+  keep_carrier(t,out);
 }
 
 uint8_t species_form_item(uint16_t species, uint32_t *rng) {
   uint8_t pick[24], n = 0;
-  for (int i = NUM_BASE_SPECIES; i < NUM_SPECIES && n < 24; i++)
+  for (int i = NUM_BASE_SPECIES; i < DUEL_START && n < 24; i++)
     if (species_info[i].is_form && species_info[i].mega_base == species) pick[n++] = (uint8_t)species_info[i].stone;
   return n ? pick[rng ? rng_below(rng, n) : 0] : ITEM_NONE;
 }
@@ -170,7 +209,8 @@ static uint32_t attack_value(const SpeciesInfo *s, uint16_t move) {
   p = p * (m->accuracy ? m->accuracy : 100) / 100;
   if (is_type(s, m->type)) p = p * 3 / 2;
   uint16_t stat = m->effect == EFFECT_BODY_PRESS ? s->base[STAT_DEF] : m->special ? s->base[STAT_SPA] : s->base[STAT_ATK];
-  return p * stat / 100;
+  /* Une petite puissance éditée doit rester sélectionnable. */
+  return p * stat >= 100 ? p * stat / 100 : 1;
 }
 
 static bool is_setup(uint8_t e) {
@@ -217,7 +257,7 @@ static uint32_t status_value(const SpeciesInfo *s, uint16_t move, uint8_t arch) 
 }
 
 static uint8_t booster_for(uint8_t type) {
-  for (uint8_t i = 1; i < NUM_ITEMS; i++)
+  for (int i = 1; i < NUM_ITEMS; i++)
     if (item_info[i].effect == ITEM_EFFECT_TYPE_BOOST && item_info[i].type == type) return i;
   return ITEM_LEFTOVERS;
 }
@@ -240,6 +280,7 @@ Pokemon trainer_build(uint16_t species, uint8_t archetype, uint8_t skill, bool i
     uint16_t pick = 0;
     for (uint8_t i = 0; i < s->learn_cnt; i++) {
       uint16_t mv = species_learnset(s, i);
+      if(mv==MOVE_TERA_BLAST)continue;
       const MoveInfo *m = &move_info[mv];
       bool dup = false, same_type = false;
       for (int k = 0; k < n; k++) {
@@ -249,6 +290,7 @@ Pokemon trainer_build(uint16_t species, uint8_t archetype, uint8_t skill, bool i
       if (dup) continue;
       uint32_t v;
       if (move_is_status(m)) {
+        if(m->effect>=EFFECT_FOLLOW_ME && m->effect<=EFFECT_QUICK_GUARD)continue; /* generic builds also fight singles */
         if (statuses >= max_status || n == 0 || (is_setup(m->effect) && setups)) continue;
         if (m->effect == EFFECT_PROTECT && archetype != ARCH_STALL) continue;
         v = status_value(s, mv, archetype);
@@ -259,7 +301,7 @@ Pokemon trainer_build(uint16_t species, uint8_t archetype, uint8_t skill, bool i
       }
       v = v * (100 + rng_below(rng, noise)) / 100;
       if (skill <= 2) v = 1 + rng_below(rng, 100) + (n == 0 ? v : 0); /* les débutants choisissent au hasard */
-      if (v > best) best = v, pick = mv;
+      if (!pick || v > best) best = v, pick = mv;
     }
     if (!pick) break;
     const MoveInfo *m = &move_info[pick];
@@ -278,6 +320,7 @@ Pokemon trainer_build(uint16_t species, uint8_t archetype, uint8_t skill, bool i
   else if (special_main) p.nature = fast ? 10 : 15; /* Timide / Modeste */
   else p.nature = fast ? 13 : 3;                   /* Jovial / Rigide */
   p.ability = s->ability1 && rng_percent(rng, 50);
+  if (s->ability1 == ABILITY_IMPOSTER) p.ability = 1;
 
   if (item) {
     const Style *st = &styles[archetype];
@@ -306,7 +349,7 @@ Pokemon trainer_build(uint16_t species, uint8_t archetype, uint8_t skill, bool i
     uint8_t form = species_form_item(species, rng);
     if (form) p.item = form;
   }
-  p.shiny = rng_below(rng, 2048) == 0;
+  p.shiny = rng_below(rng, PR_SHINY_FOE) == 0;
   return p;
 }
 
@@ -317,14 +360,22 @@ typedef struct {
   bool legends_only;
 } Rules;
 
+/* Ces tirages sont exclusifs. Réutiliser la même mémoire économise la pile ARM. */
+static union {
+  uint8_t weights[NUM_SPECIES];
+  uint16_t national[NATIONAL_COUNT];
+} lottery;
+
 /* Tire une espèce pas encore dans l'équipe, pondérée par son affinité avec le style. Faute de
  * candidate, les règles s'assouplissent dans l'ordre : rang minimal, puis tout le rang, puis le
  * style lui-même (un type sans assez d'espèces) ; jamais l'interdiction des légendaires. */
 static uint16_t pick_species(const Trainer *t, const Rules *r, uint32_t *rng) {
-  static uint32_t weights[NUM_BASE_SPECIES]; /* (statique : la pile est petite) */
+  uint8_t *draft_weights = lottery.weights;
   uint32_t total = 0;
   for (int relax = 0; relax < 4 && !total; relax++) {
-    for (int sp = 0; sp < NUM_BASE_SPECIES; sp++) {
+    for (int i = 0; i < ROSTER_SIZE; i++) {
+      int sp = roster_species(i);
+      if (!trainer_pre_evolutions && pre_evolution(sp)) continue;
       const SpeciesInfo *s = sp_info((uint16_t)sp);
       bool used = false;
       for (int k = 0; k < t->team.count; k++) used |= t->team.mon[k].species == sp;
@@ -335,14 +386,16 @@ static uint16_t pick_species(const Trainer *t, const Rules *r, uint32_t *rng) {
       if (t->mega && a >= 0 && species_stone((uint16_t)sp)) a += 3;
       if (a >= 0 && t->archetype != ARCH_MONOTYPE && is_type(s, t->type)) a += 4; /* type favori */
       /* CLAUDE CODE, le POKéMON secret, n'apparaît que dans le draft */
-      weights[sp] = used || a < 0 || !tier_ok || !legend_ok || sp == SPECIES_CLAUDE_CODE ? 0 : (uint32_t)(2 + a);
-      total += weights[sp];
+      draft_weights[sp] = used || a < 0 || !tier_ok || !legend_ok || sp == SPECIES_CLAUDE_CODE ? 0 : (uint32_t)(2 + a);
+      total += draft_weights[sp];
     }
   }
   uint32_t x = rng_below(rng, total);
-  for (int sp = 0; sp < NUM_BASE_SPECIES; sp++) {
-    if (x < weights[sp]) return (uint16_t)sp;
-    x -= weights[sp];
+  for (int i = 0; i < ROSTER_SIZE; i++) {
+    int sp = roster_species(i);
+    if (!trainer_pre_evolutions && pre_evolution(sp)) continue;
+    if (x < draft_weights[sp]) return (uint16_t)sp;
+    x -= draft_weights[sp];
   }
   return 0;
 }
@@ -428,68 +481,12 @@ static uint8_t backdrop_for(uint8_t type, uint32_t *rng) {
  * avec. Le premier membre ouvre ; on en garde plus ou moins selon le combat et la difficulté. */
 typedef struct {
   const char *name, *name_en;
-  uint8_t pic, type, archetype, backdrop;
+  uint8_t pic, type, archetype, backdrop, skill, mega, items;
   uint16_t team[6];
 } Boss;
 
 static const Boss bosses[] = {
-    /* Hoenn : combats 10 à 80, FLORA au 90 */
-    {"ROXANNE", "ROXANNE", TRAINER_PIC_ROXANNE, TYPE_ROCK, ARCH_HAZARDS, BACKDROP_ARENA1,
-     {SPECIES_GIGALITH, SPECIES_CARBINK, SPECIES_ARMALDO, SPECIES_CRADILY, SPECIES_RAMPARDOS, SPECIES_AERODACTYL}},
-    {"BASTIEN", "BRAWLY", TRAINER_PIC_BRAWLY, TYPE_FIGHTING, ARCH_PHYSICAL, BACKDROP_ARENA2,
-     {SPECIES_HARIYAMA, SPECIES_BRELOOM, SPECIES_HITMONTOP, SPECIES_SAWK, SPECIES_THROH, SPECIES_MEDICHAM}},
-    {"VOLTÈRE", "WATTSON", TRAINER_PIC_WATTSON, TYPE_ELECTRIC, ARCH_CHOICE, BACKDROP_ARENA3,
-     {SPECIES_MAGNEZONE, SPECIES_LANTURN, SPECIES_GALVANTULA, SPECIES_ZEBSTRIKA, SPECIES_JOLTEON, SPECIES_MANECTRIC}},
-    {"ADRIANE", "FLANNERY", TRAINER_PIC_FLANNERY, TYPE_FIRE, ARCH_SUN, BACKDROP_ARENA4,
-     {SPECIES_TORKOAL, SPECIES_NINETALES, SPECIES_HEATMOR, SPECIES_FLAREON, SPECIES_ARCANINE, SPECIES_CAMERUPT}},
-    {"NORMAN", "NORMAN", TRAINER_PIC_NORMAN, TYPE_NORMAL, ARCH_PHYSICAL, BACKDROP_ARENA5,
-     {SPECIES_SLAKING, SPECIES_MILTANK, SPECIES_ZANGOOSE, SPECIES_STOUTLAND, SPECIES_SNORLAX, SPECIES_KANGASKHAN}},
-    {"ALIZÉE", "WINONA", TRAINER_PIC_WINONA, TYPE_FLYING, ARCH_BALANCED, BACKDROP_ARENA1,
-     {SPECIES_PELIPPER, SPECIES_SKARMORY, SPECIES_SWANNA, SPECIES_TOUCANNON, SPECIES_NOIVERN, SPECIES_ALTARIA}},
-    {"LÉVY & TATIA", "TATE & LIZA", TRAINER_PIC_TATE_AND_LIZA, TYPE_PSYCHIC, ARCH_TRICK_ROOM, BACKDROP_ARENA2,
-     {SPECIES_BRONZONG, SPECIES_CLAYDOL, SPECIES_REUNICLUS, SPECIES_GOTHITELLE, SPECIES_MALAMAR, SPECIES_SLOWBRO}},
-    {"JUAN", "JUAN", TRAINER_PIC_JUAN, TYPE_WATER, ARCH_RAIN, BACKDROP_ARENA3,
-     {SPECIES_POLITOED, SPECIES_LUDICOLO, SPECIES_KINGDRA, SPECIES_SHARPEDO, SPECIES_MILOTIC, SPECIES_SWAMPERT}},
-    {"RIVALE FLORA", "RIVAL MAY", TRAINER_PIC_MAY, TYPE_NORMAL, ARCH_BALANCED, BACKDROP_GRASS,
-     {SPECIES_CROBAT, SPECIES_LUDICOLO, SPECIES_GARDEVOIR, SPECIES_METAGROSS, SPECIES_ALTARIA, SPECIES_BLAZIKEN}},
-    /* Conseil 4 : 96 à 99, Maître : 100 */
-    {"DAMIEN", "SIDNEY", TRAINER_PIC_SIDNEY, TYPE_DARK, ARCH_PHYSICAL, BACKDROP_ARENA4,
-     {SPECIES_MIGHTYENA, SPECIES_SHIFTRY, SPECIES_CACTURNE, SPECIES_CRAWDAUNT, SPECIES_TYRANITAR, SPECIES_ABSOL}},
-    {"SPECTRA", "PHOEBE", TRAINER_PIC_PHOEBE, TYPE_GHOST, ARCH_STALL, BACKDROP_ARENA5,
-     {SPECIES_SABLEYE, SPECIES_DUSKNOIR, SPECIES_CHANDELURE, SPECIES_MIMIKYU_DISGUISED, SPECIES_GENGAR, SPECIES_BANETTE}},
-    {"GLACIA", "GLACIA", TRAINER_PIC_GLACIA, TYPE_ICE, ARCH_SNOW, BACKDROP_ARENA1,
-     {SPECIES_ABOMASNOW, SPECIES_GLALIE, SPECIES_WALREIN, SPECIES_FROSLASS, SPECIES_LAPRAS, SPECIES_BAXCALIBUR}},
-    {"ARAGON", "DRAKE", TRAINER_PIC_DRAKE, TYPE_DRAGON, ARCH_PHYSICAL, BACKDROP_ARENA2,
-     {SPECIES_FLYGON, SPECIES_KINGDRA, SPECIES_HAXORUS, SPECIES_GARCHOMP, SPECIES_DRAGONITE, SPECIES_SALAMENCE}},
-    {"Le MAÎTRE MARC", "CHAMPION WALLACE", TRAINER_PIC_WALLACE, TYPE_WATER, ARCH_BALANCED, BACKDROP_ARENA3,
-     {SPECIES_LATIAS, SPECIES_LATIOS, SPECIES_DEOXYS_NORMAL, SPECIES_GROUDON, SPECIES_KYOGRE, SPECIES_RAYQUAZA}},
-    /* Kanto : 110, 120… puis Blue */
-    {"PIERRE", "BROCK", TRAINER_PIC_BROCK, TYPE_ROCK, ARCH_SAND, BACKDROP_ARENA1,
-     {SPECIES_TYRANITAR, SPECIES_GOLEM, SPECIES_KABUTOPS, SPECIES_OMASTAR, SPECIES_RHYPERIOR, SPECIES_AERODACTYL}},
-    {"ONDINE", "MISTY", TRAINER_PIC_MISTY, TYPE_WATER, ARCH_RAIN, BACKDROP_ARENA2,
-     {SPECIES_POLITOED, SPECIES_GOLDUCK, SPECIES_LAPRAS, SPECIES_KINGDRA, SPECIES_GYARADOS, SPECIES_STARMIE}},
-    {"MAJOR BOB", "LT. SURGE", TRAINER_PIC_SURGE, TYPE_ELECTRIC, ARCH_CHOICE, BACKDROP_ARENA3,
-     {SPECIES_ELECTIVIRE, SPECIES_MAGNEZONE, SPECIES_JOLTEON, SPECIES_ZAPDOS, SPECIES_XURKITREE, SPECIES_RAICHU}},
-    {"ERIKA", "ERIKA", TRAINER_PIC_ERIKA, TYPE_GRASS, ARCH_SUN, BACKDROP_ARENA4,
-     {SPECIES_VILEPLUME, SPECIES_TANGROWTH, SPECIES_ROSERADE, SPECIES_LILLIGANT, SPECIES_VICTREEBEL, SPECIES_VENUSAUR}},
-    {"KOGA", "KOGA", TRAINER_PIC_KOGA, TYPE_POISON, ARCH_STALL, BACKDROP_ARENA5,
-     {SPECIES_TOXAPEX, SPECIES_WEEZING, SPECIES_MUK, SPECIES_DRAPION, SPECIES_NIDOKING, SPECIES_CROBAT}},
-    {"MORGANE", "SABRINA", TRAINER_PIC_SABRINA, TYPE_PSYCHIC, ARCH_SPECIAL, BACKDROP_ARENA1,
-     {SPECIES_ESPEON, SPECIES_HATTERENE, SPECIES_REUNICLUS, SPECIES_GARDEVOIR, SPECIES_MEWTWO, SPECIES_ALAKAZAM}},
-    {"AUGUSTE", "BLAINE", TRAINER_PIC_BLAINE, TYPE_FIRE, ARCH_SUN, BACKDROP_ARENA2,
-     {SPECIES_RAPIDASH, SPECIES_MAGMORTAR, SPECIES_ARCANINE, SPECIES_ENTEI, SPECIES_MOLTRES, SPECIES_CHARIZARD}},
-    {"GIOVANNI", "GIOVANNI", TRAINER_PIC_GIOVANNI, TYPE_GROUND, ARCH_PHYSICAL, BACKDROP_ARENA3,
-     {SPECIES_HIPPOWDON, SPECIES_NIDOQUEEN, SPECIES_NIDOKING, SPECIES_RHYPERIOR, SPECIES_GROUDON, SPECIES_GARCHOMP}},
-    {"OLGA", "LORELEI", TRAINER_PIC_LORELEI, TYPE_ICE, ARCH_SNOW, BACKDROP_ARENA4,
-     {SPECIES_ABOMASNOW, SPECIES_CLOYSTER, SPECIES_LAPRAS, SPECIES_MAMOSWINE, SPECIES_ARTICUNO, SPECIES_KYUREM}},
-    {"ALDO", "BRUNO", TRAINER_PIC_BRUNO, TYPE_FIGHTING, ARCH_PHYSICAL, BACKDROP_ARENA5,
-     {SPECIES_HITMONLEE, SPECIES_HITMONCHAN, SPECIES_CONKELDURR, SPECIES_MACHAMP, SPECIES_URSHIFU_SINGLE_STRIKE, SPECIES_LUCARIO}},
-    {"AGATHA", "AGATHA", TRAINER_PIC_AGATHA, TYPE_GHOST, ARCH_STALL, BACKDROP_ARENA1,
-     {SPECIES_MISMAGIUS, SPECIES_DRIFBLIM, SPECIES_AEGISLASH_SHIELD, SPECIES_DRAGAPULT, SPECIES_GIRATINA_ALTERED, SPECIES_GENGAR}},
-    {"PETER", "LANCE", TRAINER_PIC_LANCE, TYPE_DRAGON, ARCH_PHYSICAL, BACKDROP_ARENA2,
-     {SPECIES_KINGDRA, SPECIES_GYARADOS, SPECIES_SALAMENCE, SPECIES_DRAGONITE, SPECIES_RAYQUAZA, SPECIES_AERODACTYL}},
-    {"Le MAÎTRE BLUE", "CHAMPION BLUE", TRAINER_PIC_BLUE, TYPE_NORMAL, ARCH_BALANCED, BACKDROP_ARENA3,
-     {SPECIES_EXEGGUTOR, SPECIES_ARCANINE, SPECIES_TYRANITAR, SPECIES_ALAKAZAM, SPECIES_MEWTWO, SPECIES_PIDGEOT}},
+#include "bosses.inc"
 };
 #define BOSS_COUNT (int)COUNT(bosses)
 
@@ -506,8 +503,9 @@ static int boss_for(uint16_t n) {
 
 /* Taille d'équipe : 6 au combat 30 (Facile), 20 (Normal) ou 10 (Difficile). */
 static uint8_t team_size(uint16_t n) {
-  static const uint8_t full_at[3] = {30, 20, 10};
+  static const uint8_t full_at[3] = {PR_FULL_EASY, PR_FULL_NORMAL, PR_FULL_HARD};
   uint8_t f = full_at[trainer_difficulty];
+  if(trainer_difficulty==DIFF_NORMAL && n<13)return n<3?1:n<7?2:3;
   return (uint8_t)(n >= f ? 6 : 1 + 5 * (n - 1) / (f - 1));
 }
 
@@ -517,10 +515,32 @@ static void character(Trainer *t, const char *name, uint8_t pic) {
 }
 
 /* Méga-Évolution : le plus fort de ceux qui ont une forme Méga reçoit sa gemme et passe en dernier. */
+static int matchup(int a,const SpeciesInfo *s){
+  static const int mult[]={0,1,2,4};
+  return mult[type_effect(a,s->type1)]*(s->type1==s->type2?2:mult[type_effect(a,s->type2)]);
+}
+static bool optional_item(const Pokemon *p){
+  switch(item_info[p->item].effect){
+    case ITEM_EFFECT_NONE:case ITEM_EFFECT_LEFTOVERS:case ITEM_EFFECT_SHELL_BELL:
+    case ITEM_EFFECT_EXPERT_BELT:case ITEM_EFFECT_WISE_GLASSES:case ITEM_EFFECT_MUSCLE_BAND:
+    case ITEM_EFFECT_LIFE_ORB:case ITEM_EFFECT_LUM_BERRY:return true;
+    default:return false;
+  }
+}
+void trainer_solo_adjust(Team *team,int stage){
+  if(stage!=20 || trainer_difficulty!=DIFF_NORMAL)return;
+  for(int j=0;j<team->count;j++){
+    Pokemon *p=&team->mon[j];
+    int e=item_info[p->item].effect;
+    if((e>=ITEM_EFFECT_CHOICE_ATK && e<=ITEM_EFFECT_LIFE_ORB) ||
+       (e>=ITEM_EFFECT_EXPERT_BELT && e<=ITEM_EFFECT_WISE_GLASSES)){p->item=0;return;}
+  }
+}
 static void assign_mega(Trainer *t) {
   int ace = -1;
   for (int i = 0; i < t->team.count; i++) {
     uint16_t sp = t->team.mon[i].species;
+    if ((!i && t->opening) || (!t->boss && !optional_item(&t->team.mon[i])) || item_info[t->team.mon[i].item].effect==ITEM_EFFECT_FORM_ITEM)continue;
     if (species_stone(sp) && (ace < 0 || sp_info(sp)->tier >= sp_info(t->team.mon[ace].species)->tier)) ace = i;
   }
   if (ace < 0) {
@@ -529,8 +549,58 @@ static void assign_mega(Trainer *t) {
   }
   Pokemon *p = &t->team.mon[ace];
   p->item = species_stone(p->species);
+  if(t->boss) return;
   Pokemon tmp = t->team.mon[t->team.count - 1];
   t->team.mon[t->team.count - 1] = *p, *p = tmp;
+}
+
+static void specialize(Trainer *t, Pokemon *p, int slot) {
+  const SpeciesInfo *s = sp_info(p->species);
+  static const uint16_t talents[][3] = {
+    {0}, {ABILITY_DRIZZLE, ABILITY_SWIFT_SWIM, ABILITY_RAIN_DISH},
+    {ABILITY_DROUGHT, ABILITY_CHLOROPHYLL, ABILITY_SOLAR_POWER},
+    {ABILITY_SAND_STREAM, ABILITY_SAND_RUSH, ABILITY_SAND_FORCE},
+    {ABILITY_SNOW_WARNING, ABILITY_SLUSH_RUSH, ABILITY_SNOW_CLOAK}
+  };
+  unsigned weather = styles[t->archetype].weather;
+  if (weather) {
+    for (int j=0;j<3;j++) {
+      uint16_t a=talents[weather][j];
+      if (has_ability(s,a)) {
+        p->ability = s->ability0 != a;
+        if(!j) return; /* Le climat est déjà déclenché à l'entrée. */
+        break;
+      }
+    }
+  }
+  if (slot && !(t->archetype==ARCH_TRICK_ROOM && slot==2)) return;
+  static const uint16_t plans[NUM_ARCHETYPES][4] = {
+    [ARCH_HAZARDS]={MOVE_STEALTH_ROCK,MOVE_SPIKES},
+    [ARCH_PHYSICAL]={MOVE_DRAGON_DANCE,MOVE_BELLY_DRUM,MOVE_BULK_UP,MOVE_SWORDS_DANCE},
+    [ARCH_SPECIAL]={MOVE_CALM_MIND,MOVE_NASTY_PLOT},
+    [ARCH_STALL]={MOVE_WILL_O_WISP,MOVE_TOXIC},
+    [ARCH_CHOICE]={MOVE_VOLT_SWITCH,MOVE_U_TURN},
+    [ARCH_TRICK_ROOM]={MOVE_TRICK_ROOM}, [ARCH_TAILWIND]={MOVE_TAILWIND},
+    [ARCH_RAIN]={MOVE_RAIN_DANCE}, [ARCH_SUN]={MOVE_SUNNY_DAY},
+    [ARCH_SAND]={MOVE_SANDSTORM}, [ARCH_SNOW]={MOVE_SNOWSCAPE}
+  };
+  const uint16_t *plan=plans[t->archetype];
+  for(int j=0;j<4 && plan[j];j++) {
+    uint16_t move=plan[j];
+    if(!learns(s,move)) continue;
+    int pos=3;
+    for(int k=0;k<4;k++) {
+      uint16_t old=pokemon_move(p,k);
+      if(old==move) {pos=k;break;}
+      if(!old || move_is_status(&move_info[old])) pos=k;
+    }
+    pokemon_set_move(p,pos,move);
+    if(!slot) t->opening=move;
+    if(move_is_status(&move_info[move])) {
+      p->item=move==MOVE_BELLY_DRUM ? ITEM_SITRUS_BERRY : ITEM_FOCUS_SASH;
+    }
+    return;
+  }
 }
 
 static void make_boss(Trainer *t, int k, uint16_t n) {
@@ -538,23 +608,46 @@ static void make_boss(Trainer *t, int k, uint16_t n) {
   uint32_t brng = 0x9E3779B9u * (uint32_t)(k + 1); /* toujours la même équipe */
   character(t, L(b->name, b->name_en), b->pic);
   t->type = b->type, t->archetype = b->archetype, t->backdrop = b->backdrop;
-  t->skill = 10, t->loot_bonus = 1, t->boss = true;
-  t->mega = n >= 20 && b->archetype != ARCH_TRICK_ROOM;
+  int mod = trainer_difficulty == DIFF_EASY ? -PR_BOSS_EASY : trainer_difficulty == DIFF_HARD ? PR_BOSS_HARD : 0;
+  int skill = b->skill + mod;
+  int items = b->items - (trainer_difficulty == DIFF_EASY ? PR_ITEMS_EASY : 0);
+  t->skill = (uint8_t)(skill < 0 ? 0 : skill > 10 ? 10 : skill);
+  t->loot_bonus = 1, t->boss = true;
+  t->mega = b->mega;
   uint8_t size = n >= 96 ? 6 : (uint8_t)(team_size(n) + 1 > 6 ? 6 : team_size(n) + 1 < 3 ? 3 : team_size(n) + 1);
   /* on garde les premiers, mais le chef (le dernier de la liste) mène toujours la danse */
   t->team.count = 0;
   for (int i = 0; i < size; i++) {
     uint16_t sp = b->team[i == size - 1 ? 5 : i];
-    t->team.mon[t->team.count++] = trainer_build(sp, b->archetype, 10, true, &brng);
+    if(n>230 && (i==2||i==4)){
+      unsigned cycle=(n-101)/130;
+      uint32_t pick=brng^cycle;
+      int seen=0;
+      for(int j=0;j<NUM_BASE_SPECIES;j++){
+        const SpeciesInfo *candidate=sp_info(j);
+        if(!is_type(candidate,t->type) || candidate->tier<3 || pre_evolution(j) || j==SPECIES_CLAUDE_CODE)continue;
+        bool used=false;
+        for(int q=0;q<6;q++)used|=b->team[q]==j;
+        for(int q=0;q<i;q++)used|=t->team.mon[q].species==j;
+        if(!used && !rng_below(&pick,++seen))sp=j;
+      }
+      brng^=cycle*0x981bc2u;
+    }
+    /* Équipement et attaques déterministes à taille égale. La difficulté modifie les
+     * décisions et le nombre d'objets, sans relancer les dés sur le reste de l'équipe. */
+    Pokemon member = trainer_build(sp, b->archetype, b->skill, i + b->items >= size, &brng);
+    specialize(t,&member,i);
+    if (i + items < size) member.item = 0;
+    t->team.mon[t->team.count++] = member;
   }
   if (t->mega) assign_mega(t);
 }
 
-void trainer_make(Trainer *t, uint16_t battle, const Team *player, uint32_t *rng) {
+static void make_roster(Trainer *t, uint16_t battle, const Team *player, uint32_t *rng) {
   memset(t, 0, sizeof *t);
   uint16_t n = battle ? battle : 1;
   int diff = trainer_difficulty, tier_adj = diff - DIFF_NORMAL;
-  int max_tier = 2 + n / 12 + tier_adj, min_tier = n / 20;
+  int max_tier = 2 + n / PR_TIER_STEP + tier_adj, min_tier = n / 20;
   max_tier = max_tier < 1 ? 1 : max_tier > 7 ? 7 : max_tier;
   min_tier = min_tier > max_tier ? max_tier : min_tier;
   Rules r = {.min_tier = (uint8_t)min_tier, .max_tier = (uint8_t)max_tier,
@@ -562,31 +655,64 @@ void trainer_make(Trainer *t, uint16_t battle, const Team *player, uint32_t *rng
              .item_pct = (uint8_t)(n < 5 ? 0 : 10 + 2 * n > 100 ? 100 : 10 + 2 * n)};
   if (diff == DIFF_EASY) r.item_pct /= 2;
   r.size = team_size(n);
-  int skill = 1 + n / 9 + 2 * tier_adj;
+  int skill = 1 + n / PR_SKILL_STEP + 2 * tier_adj;
   t->skill = (uint8_t)(skill < 0 ? 0 : skill > 10 ? 10 : skill);
 
   if (n == 1) { /* le starter que celui du joueur bat (Feu contre Plante…) */
     int counter = (int)rng_below(rng, STARTER_COUNT);
-    for (int i = 0; i < STARTER_COUNT && player && player->count; i++)
-      if (starter_species[i] == player->mon[0].species) counter = i % 3 == 0 ? i + 2 : i - 1;
-    t->archetype = ARCH_BALANCED, t->skill = 3;
+    for (int i = 0; i < 3*STARTER_COUNT && player && player->count; i++)
+      if (starter_at(i) == player->mon[0].species) counter = i % 3 == 0 ? i + 2 : i - 1;
+    if(player && player->count && diff!=DIFF_HARD){
+      const SpeciesInfo *mine=sp_info(player->mon[0].species);
+      int best=-999,offset=pre_evolution(player->mon[0].species)?2*STARTER_COUNT:0;
+      for(int j=0;j<STARTER_COUNT;j++){
+        const SpeciesInfo *o=sp_info(starter_at(j+offset));
+        int score=0;
+        for(int k=0;k<4;k++){
+          int id=pokemon_move(&player->mon[0],k);
+          const MoveInfo *m=&move_info[id];
+          if(!id || move_is_status(m) || m->effect==EFFECT_EXPLODE)continue;
+          int value=matchup(m->type,o)*20+m->power/10;
+          if(value>score)score=value;
+        }
+        score+=matchup(mine->type1,o)-matchup(o->type1,mine);
+        if(score>best){best=score;counter=j+offset;}
+      }
+    }
+    t->archetype = ARCH_BALANCED, t->skill = PR_RIVAL_SKILL;
     character(t, L("RIVALE FLORA", "RIVAL MAY"), TRAINER_PIC_MAY);
     t->team.count = 1;
-    t->team.mon[0] = trainer_build(starter_species[counter], ARCH_BALANCED, 5, false, rng);
+    t->team.mon[0] = trainer_build(starter_at(counter), ARCH_BALANCED, 5, false, rng);
     t->type = (uint8_t)species_info[t->team.mon[0].species].type1;
+    /* Le premier duel enseigne les types. En facile, éviter une couverture qui éliminerait
+     * le starter annoncé avant même sa première action. */
+    if (diff != DIFF_HARD) {
+      Pokemon *p = &t->team.mon[0];
+      const SpeciesInfo *s = &species_info[p->species];
+      uint16_t pick = 0;
+      for (uint8_t i = 0; i < s->learn_cnt; i++) {
+        uint16_t mv = species_learnset(s, i);
+      if(mv==MOVE_TERA_BLAST)continue;
+        const MoveInfo *m = &move_info[mv];
+        if (m->type == t->type && m->power >= 40 && m->power <= (diff==DIFF_NORMAL?70:85) &&
+            (!pick || m->power > move_info[pick].power)) pick = mv;
+      }
+      if(!pick || (player && player->count && matchup(t->type,sp_info(player->mon[0].species))>4))pick=MOVE_TACKLE;
+      for (uint8_t k = 0; k < MOVES_MAX; k++) pokemon_set_move(p, k, k ? 0 : pick);
+    }
     t->backdrop = BACKDROP_GRASS;
     return;
   }
   int k = boss_for(n);
   if (k >= 0) return make_boss(t, k, n);
-  if (n >= 25 && rng_percent(rng, 7)) { /* raid : un légendaire sauvage géant, au hasard */
+  if (n >= PR_RAID_START && rng_percent(rng, PR_RAID_PCT)) { /* raid : un légendaire sauvage géant, au hasard */
     t->wild = true, t->archetype = ARCH_BALANCED, t->skill = 10;
     t->backdrop = rng_percent(rng, 50) ? BACKDROP_CAVE : BACKDROP_SEA;
     Rules one = r;
     one.legends_only = true, one.size = 1, one.item_pct = 100;
     fill_team(t, &one, rng);
     t->type = (uint8_t)species_info[t->team.mon[0].species].type1;
-    strcpy(t->name, species_names[t->team.mon[0].species]);
+    strcpy(t->name, species_name(t->team.mon[0].species));
     return;
   }
   /* un style au hasard ; les plus élaborés n'arrivent qu'avec l'expérience ; toujours un type favori */
@@ -600,51 +726,293 @@ void trainer_make(Trainer *t, uint16_t battle, const Team *player, uint32_t *rng
   if (t->type == TYPE_MYSTERY) t->type = TYPE_FAIRY;
   if (styles[t->archetype].weather) t->type = weather_type[styles[t->archetype].weather];
   if (n > 100) r.legend_pct = 30, t->skill = 10;
-  t->mega = n > 100 || (n > 40 && rng_percent(rng, diff == DIFF_HARD ? 50 : 30));
+  t->mega = n>10 && rng_percent(rng,n>=50?50:25);
   dress(t, t->skill < 4 ? 0 : t->skill < 8 ? 1 : 2, rng);
   t->backdrop = backdrop_for(t->type, rng);
   fill_team(t, &r, rng);
 }
 
+/* Même budget de 66 points que le joueur. Pas de nouveau tirage au rechargement. */
+void trainer_make(Trainer *t,uint16_t battle,const Team *player,uint32_t *rng) {
+  uint32_t roll=*rng;
+  make_roster(t,battle,player,rng);
+  t->stage=battle;t->roll=roll;
+  if(t->wild){
+    Pokemon *p=t->team.mon;
+    const SpeciesInfo *sp=sp_info(p->species);
+    int best=0;
+    for(int j=0;j<sp->learn_cnt;j++){
+      int id=species_learnset(sp,j);
+      const MoveInfo *m=&move_info[id];
+      if(id!=MOVE_TERA_BLAST && m->power>=40 && !move_is_status(m) &&
+         (!m->accuracy || m->accuracy>=95) && m->effect!=EFFECT_EXPLODE && m->effect!=EFFECT_RECHARGE &&
+         m->effect!=EFFECT_CHARGE && m->effect!=EFFECT_SOLAR && m->effect!=EFFECT_FAKE_OUT &&
+         (!best || m->power>move_info[best].power))best=id;
+    }
+    if(!best)best=MOVE_TACKLE;
+    int used=0;
+    for(int k=0;k<4;k++){
+      int id=pokemon_move(p,k);
+      if(!id || id==best || id==MOVE_HELPING_HAND || id==MOVE_FOLLOW_ME || id==MOVE_RAGE_POWDER ||
+         move_info[id].effect==EFFECT_EXPLODE || move_info[id].effect==EFFECT_BATON_PASS)continue;
+      if(used<3)pokemon_set_move(p,used++,id);
+    }
+    pokemon_set_move(p,used++,best);
+    while(used<4)pokemon_set_move(p,used++,0);
+  }
+  if(battle<10 || t->wild) return;
+  static const uint8_t cap[]={40,60,66};
+  unsigned budget=cap[trainer_difficulty]*(battle>100?100:battle)/100;
+  /* Lisser la marche entre le dernier Conseil et les deux premiers combats de Ligue. */
+  if (t->boss && battle>=96 && battle<=100) {
+    static const int8_t adjustment[3][5]={
+      {4, 4, -4, 2, 0}, {5, 6, -9, -5, 0}, {2, 2, -6, -3, 0}
+    };
+    budget+=adjustment[trainer_difficulty][battle-96];
+  }
+  if(!t->boss){
+    budget=budget*3/4;
+    if(battle>=15 && battle<=30 && trainer_difficulty!=DIFF_EASY)budget+=4;
+  }
+  if(battle>230){
+    budget+=2*((battle-101)/130);
+    if(budget>66)budget=66;
+  }
+  for(int i=0;i<t->team.count;i++) {
+    Pokemon *p=&t->team.mon[i];
+    int atk=pokemon_stat(p,STAT_SPA)>pokemon_stat(p,STAT_ATK)?STAT_SPA:STAT_ATK;
+    int second=t->archetype==ARCH_TRICK_ROOM?STAT_HP:STAT_SPE;
+    unsigned split=budget>64?32:budget/2;
+    p->training=split*(training_unit(atk)+training_unit(second))+
+      (budget-2*split)*training_unit(second==STAT_HP?STAT_DEF:STAT_HP);
+  }
+}
+
+uint32_t trainer_stage_seed(uint16_t battle, uint32_t seed) {
+  uint32_t local = seed ^ (0x9E3779B9u * battle);
+  if (!local) local = 1;
+  return rng_next(&local);
+}
+
+void trainer_stage(Trainer *t, uint16_t battle, const Team *player, uint32_t seed) {
+  uint32_t local = trainer_stage_seed(battle, seed);
+  trainer_make(t, battle, player, &local);
+}
+
+/* Les trois stades d'une famille de starters se suivent au Pokédex national. */
+uint16_t starter_at(int index) {
+  uint16_t final = starter_species[index % STARTER_COUNT];
+  return index < STARTER_COUNT ? final : national_species[species_info[final].dex - 1 - index / STARTER_COUNT];
+}
+
+Pokemon trainer_starter(int index, uint32_t *rng) {
+  Pokemon p = trainer_build(starter_at(index), ARCH_BALANCED, PR_STARTER_SKILL, false, rng);
+  p.shiny = rng_below(rng, PR_SHINY_START) == 0;
+  return p;
+}
+
+static bool contains(const Pokemon *members, int count, uint16_t species) {
+  for (int i = 0; i < count; i++)
+    if (members[i].species == species) return true;
+  return false;
+}
+
+/* Tirage uniforme parmi les espèces admissibles. Même avec un profil très restrictif, on
+ * termine en deux parcours, en relâchant seulement le rang maximal au second essai. */
+static uint16_t recruit_species(const Team *team, const Pokemon *offers, int count, bool legend,
+                                int cap, uint32_t *rng) {
+  for (int pass = 0; pass < 2; pass++) {
+    uint16_t pick = 0;
+    unsigned seen = 0;
+    for (int i = 0; i < ROSTER_SIZE; i++) {
+      uint16_t sp = roster_species(i);
+      if (!trainer_pre_evolutions && pre_evolution(sp)) continue;
+      const SpeciesInfo *s = &species_info[sp];
+      if (sp == SPECIES_CLAUDE_CODE || s->legendary != legend || (!pass && !legend && s->tier > cap)) continue;
+      if (contains(team->mon, team->count, sp) || contains(offers, count, sp)) continue;
+      if (!rng_below(rng, ++seen)) pick = sp;
+    }
+    if (seen) return pick; /* le générateur impose 12 espèces de chaque groupe */
+  }
+  return 0;
+}
+
+bool trainer_offers(Pokemon offers[DRAFT_COUNT], uint16_t won, int bonus, const Team *team, uint32_t *rng) {
+  bool secret = !contains(team->mon, team->count, SPECIES_CLAUDE_CODE) &&
+                (won == 100 || rng_below(rng, PR_SECRET_RATE) == 0);
+  int cap = PR_DRAFT_TIER + won / PR_DRAFT_STEP;
+  int special = won == 100 ? 0 : DRAFT_COUNT - 1;
+  bool guaranteed = won == PR_LEGEND_AT; int legends=0;
+  for (int i = 0; i < DRAFT_COUNT; i++) {
+    bool rare = (secret && i == special) || (!i && bonus >= 0);
+    uint16_t sp;
+    if (rare) sp = secret && i == special ? SPECIES_CLAUDE_CODE : (uint16_t)bonus;
+    else {
+      bool legend = guaranteed || (legends<3-secret && won > PR_LEGEND_AT && rng_percent(rng, won>200?20:won/10));
+      sp = recruit_species(team, offers, i, legend, cap, rng);
+    }
+    if (species_info[sp].legendary){guaranteed=false;legends++;}
+    offers[i] = trainer_build(sp, ARCH_BALANCED, rare ? 8 : PR_DRAFT_SKILL, false, rng);
+    offers[i].shiny = rng_below(rng, rare ? PR_SHINY_RARE : PR_SHINY_DRAFT) == 0;
+  }
+  return secret;
+}
+
+uint8_t trainer_gift(uint32_t *rng) {
+  uint8_t gift = ITEM_NONE;
+  unsigned count = 0;
+  for (int i = 1; i < NUM_ITEMS; i++) {
+    const ItemInfo *it = &item_info[i];
+    if (it->rarity >= 2 && it->effect != ITEM_EFFECT_MEGA_STONE && it->effect != ITEM_EFFECT_FORM_ITEM &&
+        !rng_below(rng, ++count)) gift = (uint8_t)i;
+  }
+  return gift;
+}
+
+/* Les tirages de l'intermission ont leurs propres flux. Feuilleter un menu ne relance rien. */
+#include "game/starters.inc"
+
+void starter_draw(uint32_t seed, uint8_t out[3]) {
+  uint32_t r = trainer_stage_seed(1, seed ^ 0x4ab11u);
+  for (int i=0; i<3; ++i) out[i] = 3 * rng_below(&r, trainer_pre_evolutions ? STARTER_COUNT : STARTER_COUNT/3) + i;
+}
+
+void duel_draw(Team offers[12], uint32_t *r) {
+  /* Tirage sans remise dans une seule urne partagée entre les deux joueurs. */
+  uint16_t *pool=lottery.national;
+  unsigned n=0;
+  for(int i=0;i<NATIONAL_COUNT;i++) {
+    uint16_t sp=national_species[i];
+    if(trainer_pre_evolutions || !pre_evolution(sp)) pool[n++]=sp;
+  }
+  memset(offers,0,12*sizeof(Team));
+  for(int i=0;i<36;i++) {
+    unsigned k=rng_below(r,n);
+    uint16_t sp=pool[k];
+    pool[k]=pool[--n];
+    Team *t=&offers[i/3];
+    t->mon[t->count++]=trainer_build(sp,ARCH_BALANCED,9,true,r);
+  }
+}
+
+uint32_t prize(const Trainer *t, uint16_t won, uint32_t seed) {
+  uint32_t r=trainer_stage_seed(won,seed ^ 0x981bc2u);
+  unsigned base=PR_CASH_BASE + PR_CASH_STEP*(won>100?100:won) + 18*t->skill + 20*t->team.count;
+  return (base + rng_below(&r,base/2+1)) * (t->boss?PR_BOSS_BONUS:t->wild?2:1);
+}
+
+int shop_level(uint16_t won) {
+  return won>=100 ? 14 : won>=96 ? won-86 : won/10;
+}
+
+int shop_unlock(uint16_t id) {
+  if (id==ITEM_TM_TERA_BLAST || id>=ITEM_MAX_BAND) return 99;
+  const ItemInfo *it=&item_info[id];
+  switch(it->effect) {
+    case ITEM_EFFECT_MEGA_STONE: return 99;
+    case ITEM_EFFECT_SITRUS_BERRY: case ITEM_EFFECT_JABOCA_BERRY:
+    case ITEM_EFFECT_KEE_BERRY: case ITEM_EFFECT_PINCH_BERRY:
+    case ITEM_EFFECT_RESIST_BERRY: return 0;
+    case ITEM_EFFECT_FORM_ITEM: return 6 + id%9;
+    case ITEM_EFFECT_LIFE_ORB: return 13;
+    default: return 1 + 3*it->rarity + id%3;
+  }
+}
+
+uint32_t shop_price(uint16_t id, uint16_t won) {
+  if(id==ITEM_TM_TERA_BLAST)return 1200;
+  if(id==ITEM_MAX_SOUP)return won>=80?8000:4500+50*(won>10?won-10:0);
+  if(id>=ITEM_MAX_ATK)return 3500;
+  if(id>=ITEM_NORMAL_TERA_SHARD)return 4000;
+  if(z_spec(id))return 5000;
+  if(id>=ITEM_MAX_BAND)return 3000;
+  if(item_info[id].effect==ITEM_EFFECT_MEGA_STONE)return 4500;
+  int level=shop_unlock(id);
+  return level ? PR_ITEM_COST + PR_ITEM_STEP*level : PR_BERRY_COST;
+}
+
+int power_stock(uint16_t *stock, int power, uint16_t won, uint32_t seed) {
+  if (won<10) return 0;
+  int n=0;
+  if(power==POWER_MEGA){
+    uint8_t stones[3];
+    stone_draw(stones,won,seed);
+    for(int i=0;i<3;i++)stock[n++]=stones[i];
+  }else if(power==POWER_TERA){
+    for(int i=ITEM_NORMAL_TERA_SHARD;i<=ITEM_FAIRY_TERA_SHARD;i++)stock[n++]=i;
+    stock[n++]=ITEM_TM_TERA_BLAST;
+  }else if(power==POWER_MAX){
+    for(int i=ITEM_MAX_ATK;i<=ITEM_MAX_SOUP;i++)stock[n++]=i;
+  }else if(power==POWER_Z){
+    for(int i=ITEM_NORMALIUM_Z;i<=ITEM_GARDE_Z;i++)stock[n++]=i;
+  }
+  return n;
+}
+
+/* Reserve a slot only when the draw has no new compatible stone.
+ * Keep the same draw on reopening, and preserve the campaign RNG. */
+void team_stones(uint16_t stock[3],const Team *party,uint16_t won,uint32_t seed){
+  if(won<10)return;
+  unsigned seen=0;
+  uint32_t local=trainer_stage_seed(won,seed^0x47d5u);
+  int pick=0;
+  for(int i=NUM_BASE_SPECIES;i<DUEL_START;i++){
+    const SpeciesInfo *form=&species_info[i];
+    if(!form->is_mega || !form->stone)continue;
+    for(int j=0;j<party->count;j++){
+      const Pokemon *p=&party->mon[j];
+      if(p->species!=form->mega_base || p->item==form->stone)continue;
+      for(int k=0;k<3;k++)if(stock[k]==form->stone)return;
+      if(!rng_below(&local,++seen))pick=form->stone;
+      break;
+    }
+  }
+  if(pick)stock[0]=pick;
+}
+
+uint16_t power_gift(const Team *party,int power) {
+  if(!party->count)return ITEM_NONE;
+  if(power==POWER_MAX)return ITEM_MAX_ATK;
+  if(power==POWER_TERA)return ITEM_NONE;
+  if(power==POWER_Z)return z_default(&party->mon[0]);
+  for(int j=0;j<party->count;j++){
+    int item=species_stone(party->mon[j].species);
+    if(item)return item;
+  }
+  return ITEM_NONE;
+}
+
+#include "game/progression.inc"
+
+void stone_draw(uint8_t stones[3], uint16_t won, uint32_t seed) {
+  uint32_t r=trainer_stage_seed(won,seed ^ 0xe9a101u);
+  unsigned count=0;
+  memset(stones,0,3);
+  if(won<10) return;
+  for (int i=1;i<NUM_ITEMS;i++) if (item_info[i].effect==ITEM_EFFECT_MEGA_STONE) {
+    unsigned place=count<3 ? count : rng_below(&r,count+1);
+    if(place<3) stones[place]=(uint8_t)i;
+    count++;
+  }
+}
+
 uint8_t trainer_loot(const Trainer *t, uint16_t battle, const Team *player, bool mega, uint32_t *rng) {
-  uint32_t pct = t->loot_bonus ? 100 : 20u + battle / 2u > 60u ? 60u : 20u + battle / 2u;
-  if (!rng_percent(rng, pct)) return ITEM_NONE;
-  /* l'objet de forme d'un Pokémon de l'équipe (Orbe Platiné, Plaques…) : souvent, comme les méga-gemmes */
-  if (rng_percent(rng, t->loot_bonus ? 60 : 25)) {
-    uint8_t useful[TEAM_MAX], n = 0;
-    for (int i = 0; i < player->count; i++) {
-      uint8_t form = species_form_item(player->mon[i].species, rng);
-      bool held = false;
-      for (int j = 0; j < player->count; j++) held |= player->mon[j].item == form;
-      if (form && !held) useful[n++] = form;
+  (void)mega;
+  uint32_t pct = PR_DROP_MIN + battle / 2u;
+  if (pct > PR_DROP_MAX) pct = PR_DROP_MAX;
+  int level=shop_level(battle);
+  if (t->wild || level==14 || (!t->boss && !rng_percent(rng,pct))) return ITEM_NONE;
+  uint8_t pick=ITEM_NONE;
+  unsigned count=0;
+  for(int id=1; id<NUM_ITEMS; ++id) {
+    int unlock=shop_unlock(id);
+    if(unlock<=level || unlock>14 || unlock>level+3) continue;
+    if(item_info[id].effect==ITEM_EFFECT_FORM_ITEM) {
+      bool useful=false;
+      for(int j=0;j<player->count;j++) useful |= item_form(player->mon[j].species,id)>=0;
+      if(!useful) continue;
     }
-    if (n) return useful[rng_below(rng, n)];
+    if(!rng_below(rng,++count)) pick=id;
   }
-  if (mega) {
-    /* la méga-gemme d'un Pokémon de l'équipe : souvent */
-    if (rng_percent(rng, t->loot_bonus ? 60 : 20)) {
-      uint8_t useful[TEAM_MAX], n = 0;
-      for (int i = 0; i < player->count; i++) {
-        uint8_t stone = species_stone(player->mon[i].species);
-        bool held = false;
-        for (int j = 0; j < player->count; j++) held |= player->mon[j].item == stone;
-        if (stone && !held) useful[n++] = stone;
-      }
-      if (n) return useful[rng_below(rng, n)];
-    }
-    /* ou celle d'un Pokémon qu'on n'a pas (encore) */
-    if (rng_percent(rng, t->loot_bonus ? 25 : 8)) {
-      uint8_t pick[NUM_ITEMS], n = 0;
-      for (uint8_t i = 1; i < NUM_ITEMS; i++)
-        if (item_info[i].effect == ITEM_EFFECT_MEGA_STONE) pick[n++] = i;
-      if (n) return pick[rng_below(rng, n)];
-    }
-  }
-  uint32_t max_rarity = battle / 15u + t->loot_bonus > 3u ? 3u : battle / 15u + t->loot_bonus;
-  uint8_t pick[NUM_ITEMS];
-  uint32_t n = 0;
-  for (uint8_t i = 1; i < NUM_ITEMS; i++)
-    if (item_info[i].rarity <= max_rarity && item_info[i].effect != ITEM_EFFECT_MEGA_STONE && item_info[i].effect != ITEM_EFFECT_FORM_ITEM)
-      pick[n++] = i;
-  return n ? pick[rng_below(rng, n)] : ITEM_NONE;
+  return pick;
 }

@@ -30,8 +30,8 @@ static const volatile Userland *userland(void) {
     if (u->magic != USERLAND_MAGIC || self < u->apps_flash_start || self >= u->apps_flash_end) continue;
     uint32_t ram = u->storage_ram, n = u->storage_size;
     /* la RAM de la N0110 (0x20000000) ou de la N0120 (0x24000000) */
-    bool in_ram = (ram >= 0x20000000u && ram + n + 8 <= 0x20040000u) ||
-                  (ram >= 0x24000000u && ram + n + 8 <= 0x24080000u);
+    bool in_ram = (ram >= 0x20000000u && ram <= 0x20040000u - 8 && n <= 0x20040000u - 8 - ram) ||
+                  (ram >= 0x24000000u && ram <= 0x24080000u - 8 && n <= 0x24080000u - 8 - ram);
     if (!in_ram || (ram & 3) || n < 1024) continue;
     const volatile uint8_t *s = (const volatile uint8_t *)(uintptr_t)ram;
     if (rd32(s) != STORAGE_MAGIC || rd32(s + 4 + n) != STORAGE_MAGIC) continue;
@@ -47,7 +47,7 @@ static uint8_t *storage_area(uint32_t *size) {
   return (uint8_t *)(uintptr_t)(u->storage_ram + 4);
 }
 
-static void storage_commit(void) {}
+static bool storage_commit(void) { return true; }
 
 static void header_info(StorageInfo *info) {
   const volatile Userland *u = userland();
@@ -58,9 +58,9 @@ static void header_info(StorageInfo *info) {
 #else
 /* Sur PC, sim/eadk_host.c fournit le tampon et le garde dans un fichier. */
 uint8_t *sim_storage_area(uint32_t *size);
-void sim_storage_commit(void);
+bool sim_storage_commit(void);
 static uint8_t *storage_area(uint32_t *size) { return sim_storage_area(size); }
-static void storage_commit(void) { sim_storage_commit(); }
+static bool storage_commit(void) { return sim_storage_commit(); }
 static void header_info(StorageInfo *info) {
   info->header = 0;
   strcpy(info->version, "PC");
@@ -81,7 +81,7 @@ static int32_t scan(const uint8_t *buf, uint32_t size, const char *name, int32_t
   while (p + 2 <= size) {
     uint16_t n = rd16(buf + p);
     if (!n) return (int32_t)p;
-    if (n < 4 || p + n > size) return -1;
+    if (n < 4 || p + n > size || !memchr(buf+p+2,0,n-2)) return -1;
     if (*found < 0 && n >= 2 + nlen && !memcmp(buf + p + 2, name, nlen)) *found = (int32_t)p;
     p += n;
   }
@@ -105,7 +105,7 @@ bool eadk_storage_write(const char *name, const void *data, uint32_t len) {
   if (!buf) return false;
   int32_t end = scan(buf, size, name, &at);
   uint32_t nlen = (uint32_t)strlen(name) + 1, total = 2 + nlen + len;
-  if (end < 0 || total > 0xFFFF) return false;
+  if (end < 0 || len > 0xFFFF || total > 0xFFFF) return false;
   if (at >= 0 && rd16(buf + at) != total) {
     if (at + rd16(buf + at) != end) return false; /* au milieu : il faudrait déplacer les suivants */
     /* le dernier : il est réécrit à sa place, à sa nouvelle taille ; rien ne bouge */
@@ -121,8 +121,7 @@ bool eadk_storage_write(const char *name, const void *data, uint32_t len) {
     if (old_end > new_end) memset(buf + new_end, 0, old_end - new_end); /* place libérée remise à zéro */
   }
   memcpy(buf + at + 2 + nlen, data, len);
-  storage_commit();
-  return true;
+  return storage_commit();
 }
 
 bool storage_info(StorageInfo *info) {

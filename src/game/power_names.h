@@ -1,0 +1,12 @@
+static const char *powered_name(int mode,int type,int status) {
+ static const char *const max[]={"NORMALOMAX","POING MAX","AÉROMAX","TOXIMAX","SISMO-MAX","LITHOMAX","INSECTOMAX","SPECTROMAX","MÉTALOMAX","MAX","PYROMAX","HYDROMAX","PHYTOMAX","FULGUROMAX","PSYCHOMAX","CRYOMAX","DRACOMAX","SINISTROMAX","FÉÉRIMAX"};
+ static const char *const z[]={"CHARGE Z","RAFALE Z","PIQUÉ Z","VENIN Z","SÉISME Z","ÉBOULIS Z","ESSAIM Z","HANTISE Z","MÉTÉORE Z","Z","BRASIER Z","TSUNAMI Z","FLORAISON Z","FOUDRE Z","PSYCHO-Z","BLIZZARD Z","DRAGON Z","ABÎME Z","FÉERIE Z"};
+ if(lang){
+   static const char *const mx[]={"MAX STRIKE","MAX KNUCKLE","MAX AIRSTREAM","MAX OOZE","MAX QUAKE","MAX ROCKFALL","MAX FLUTTERBY","MAX PHANTASM","MAX STEELSPIKE","MAX","MAX FLARE","MAX GEYSER","MAX OVERGROWTH","MAX LIGHTNING","MAX MINDSTORM","MAX HAILSTORM","MAX WYRM WIND","MAX DARKNESS","MAX STARFALL"};
+   static const char *const zn[]={"Z CHARGE","Z FURY","Z DIVE","Z VENOM","Z QUAKE","Z ROCKSLIDE","Z SWARM","Z PHANTOM","Z METEOR","Z","Z BLAZE","Z TSUNAMI","Z BLOOM","Z THUNDER","Z PSYCHIC","Z BLIZZARD","Z DRAGON","Z ABYSS","Z FAIRY"};
+   if(status)return mode==POWER_MAX?"MAX GUARD":"Z SUPPORT";
+   return mode==POWER_MAX?mx[type]:zn[type];
+ }
+ if(status)return mode==POWER_MAX?"GARDOMAX":"SOUTIEN Z";
+ return mode==POWER_MAX?max[type]:z[type];
+}

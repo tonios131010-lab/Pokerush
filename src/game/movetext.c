@@ -120,7 +120,7 @@ static const char *const effect_text_en[NUM_EFFECTS] = {
     [EFFECT_FREEZE] = "Freezes the target",
     [EFFECT_CONFUSE] = "Confuses the target",
     [EFFECT_FLINCH] = "Makes the target flinch",
-    [EFFECT_TRI] = "Burns, paralyzes or freezes",
+    [EFFECT_TRI] = "Burn, paralysis or freeze",
     [EFFECT_T_ATK_DOWN] = "Foe's ATTACK -1",
     [EFFECT_T_DEF_DOWN] = "Foe's DEFENSE -1",
     [EFFECT_T_SPA_DOWN] = "Foe's SP. ATK -1",
@@ -221,6 +221,63 @@ static const char *const effect_text_en[NUM_EFFECTS] = {
 void move_description(uint16_t move, char out[MOVETEXT_BYTES]) {
   const MoveInfo *m = &move_info[move];
   const char *text = L(effect_text_fr, effect_text_en)[m->effect];
+  switch(move) {
+    case MOVE_PLASMA_FISTS: strcpy(out,L("Normal en Électrik ce tour","Normal to Electric for turn")); return;
+    case MOVE_BEAK_BLAST: strcpy(out,L("Brûle si contact avant tir","Burns on contact pre-shot")); return;
+    case MOVE_PLUCK: case MOVE_BUG_BITE: strcpy(out,L("Mange la baie adverse","Eats the target's berry")); return;
+    case MOVE_INCINERATE: strcpy(out,L("Détruit la baie adverse","Destroys the target's berry")); return;
+    case MOVE_ROUND: strcpy(out,L("×2 après Chant Canon","×2 after another Round")); return;
+    case MOVE_UPROAR: strcpy(out,L("Empêche le sommeil 3 tours","Prevents sleep for 3 turns")); return;
+    case MOVE_STOMPING_TANTRUM: strcpy(out,L("×2 après un échec","×2 after a failed move")); return;
+    case MOVE_FOLLOW_ME: strcpy(out,L("Attire les attaques en duo","Redirects attacks in doubles"));return;
+    case MOVE_RAGE_POWDER: strcpy(out,L("Attire sauf immunité poudre","Redirects unless powder immune"));return;
+    case MOVE_HELPING_HAND: strcpy(out,L("Puissance alliée +50 %","Ally power +50%"));return;
+    case MOVE_WIDE_GUARD: strcpy(out,L("Bloque les attaques de zone","Blocks spread moves"));return;
+    case MOVE_QUICK_GUARD: strcpy(out,L("Bloque les coups prioritaires","Blocks priority moves"));return;
+    case MOVE_AURA_WHEEL: strcpy(out,L("VIT +1, type selon la forme","SPE +1, type follows form"));return;
+    case MOVE_WEATHER_BALL: strcpy(out,L("Type et puissance selon météo","Power and type follow weather"));return;
+    case MOVE_REVELATION_DANCE: strcpy(out,L("Prend le 1er type du lanceur","Uses user primary type"));return;
+    case MOVE_GRASS_PLEDGE: case MOVE_WATER_PLEDGE: case MOVE_FIRE_PLEDGE:
+      strcpy(out,L("Duo avec autre Aire : 150","Pair with different pledge: 150"));return;
+    case MOVE_SURGING_STRIKES: strcpy(out,L("3 coups critiques","3 critical hits")); return;
+    case MOVE_SALT_CURE: strcpy(out,L("Dégâts à chaque tour","Damage every turn")); return;
+    case MOVE_GIGATON_HAMMER: strcpy(out,L("Pas deux fois de suite","Not twice in a row")); return;
+    case MOVE_DRAINING_KISS: strcpy(out,L("Soigne 75 % des dégâts","Heals 75% of damage")); return;
+    case MOVE_OBLIVION_WING: strcpy(out,L("Soigne 75 % des dégâts","Heals 75% of damage")); return;
+    case MOVE_STEEL_BEAM: strcpy(out,L("Coûte la moitié des PV","Costs half of max HP")); return;
+    case MOVE_BRINE: strcpy(out,L("×2 si cible à 50 % ou moins","×2 if target at half HP")); return;
+    case MOVE_SCALE_SHOT: strcpy(out,L("2 à 5 coups, VIT+1 DÉF-1","2-5 hits, SPE+1 DEF-1")); return;
+    case MOVE_EXPANDING_FORCE: strcpy(out,L("Zone sur Champ Psychique","Spread on Psychic Terrain")); return;
+    case MOVE_SPIKY_SHIELD: strcpy(out,L("Abri et dégâts au contact","Protect + contact damage")); return;
+    case MOVE_KINGS_SHIELD: strcpy(out,L("Bloque les coups, ATQ-1","Blocks hits, ATK-1")); return;
+    case MOVE_ELECTRO_SHOT: strcpy(out,L("ATQ Spé+1, direct si pluie","SPA+1, instant in rain")); return;
+    case MOVE_METEOR_BEAM: strcpy(out,L("ATQ Spé+1, puis attaque","SPA+1, then attacks")); return;
+    case MOVE_FALSE_SWIPE: strcpy(out,L("Laisse au moins 1 PV","Leaves at least 1 HP")); return;
+    case MOVE_ICE_SPINNER: strcpy(out,L("Détruit le champ","Removes terrain")); return;
+    case MOVE_CEASELESS_EDGE: strcpy(out,L("Pose des Picots","Sets Spikes")); return;
+    case MOVE_DRAGON_DARTS: strcpy(out,L("2 coups répartis en duo","2 hits split in doubles")); return;
+    case MOVE_SPECTRAL_THIEF: strcpy(out,L("Vole les bonus avant le coup","Steals boosts before hit")); return;
+    case MOVE_EERIE_SPELL: strcpy(out,L("Dernière attaque perd 3 PP","Last move loses 3 PP")); return;
+    case MOVE_ROLLOUT: strcpy(out,L("Double à chaque coup, 5 tours","Doubles per hit, 5 turns")); return;
+    case MOVE_PHOTON_GEYSER: strcpy(out,L("Utilise la meilleure attaque","Uses higher offense")); return;
+    case MOVE_AVALANCHE: case MOVE_REVENGE: strcpy(out,L("×2 si touché par la cible","Double if struck by target")); return;
+    case MOVE_RETALIATE: strcpy(out,L("×2 si allié K.O. tour passé","Double after ally fainted")); return;
+    case MOVE_VICTORY_DANCE: strcpy(out,L("ATQ DÉF VIT +1","ATK DEF SPE +1")); return;
+    case MOVE_V_CREATE: strcpy(out,L("DÉF D.SP VIT -1","DEF SPD SPE -1")); return;
+    case MOVE_THROAT_CHOP: strcpy(out,L("Bloque les attaques sonores","Blocks sound moves")); return;
+    case MOVE_GYRO_BALL: strcpy(out,L("Plus fort si plus lent","Stronger if slower")); return;
+    case MOVE_ELECTRO_BALL: strcpy(out,L("Plus fort si plus rapide","Stronger if faster")); return;
+    case MOVE_HEAT_CRASH: strcpy(out,L("Selon le rapport des poids","Based on weight ratio")); return;
+    case MOVE_SHORE_UP: strcpy(out,L("Soin accru sous le sable","Heals more in sand")); return;
+    case MOVE_HEAVY_SLAM: strcpy(out,L("Selon le rapport des poids","Based on weight ratio")); return;
+    case MOVE_LOW_KICK: strcpy(out,L("Selon le poids adverse","Based on target weight")); return;
+    case MOVE_GRASS_KNOT: strcpy(out,L("Selon le poids adverse","Based on target weight")); return;
+    case MOVE_POLTERGEIST: strcpy(out,L("Cible avec objet requis","Target needs an item")); return;
+    case MOVE_FISHIOUS_REND: strcpy(out,L("×2 si frappe en premier","×2 if moving first")); return;
+    case MOVE_SACRED_SWORD: strcpy(out,L("Ignore DÉF et ESQ bonus","Ignores DEF and EVA stages")); return;
+    case MOVE_THOUSAND_ARROWS: strcpy(out,L("Ramène la cible au sol","Grounds the target")); return;
+    case MOVE_POLLEN_PUFF: strcpy(out,L("Soigne si lancé sur allié","Heals ally when targeted")); return;
+  }
   out[0] = 0;
   if (text && *text) {
     strcpy(out, text);

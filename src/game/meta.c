@@ -1,4 +1,6 @@
 #include "game/meta.h"
+#include "game/trainer.h"
+#include "game/battle.h"
 #include <string.h>
 #include "assets.h"
 #include "core/dex.h"
@@ -43,7 +45,7 @@ static const struct {
     [ACH_SHINY] = {"Éclat rare", "Obtenir un POKéMON chromatique", "Rare shine", "Get a shiny POKéMON", REWARD_THEME, 6},
     [ACH_RAID] = {"Chasseur de raids", "Vaincre un légendaire géant", "Raid hunter", "Defeat a giant legendary",
                   REWARD_AVATAR, 5},
-    [ACH_RESONANCE3] = {"Harmonie", "Entrer en Résonance III", "Harmony", "Reach Resonance III", REWARD_THEME, 4},
+    [ACH_POWER3] = {"Puissance", "Utiliser 3 pouvoirs en une partie", "Power", "Use 3 powers in one run", REWARD_THEME, 4},
     [ACH_DEX100] = {"Collectionneur", "100 espèces au Carnet", "Collector", "100 species in the POKéDEX", REWARD_AVATAR, 6},
     [ACH_NUZLOCKE] = {"Survivant", "Combat 100 en Nuzlocke", "Survivor", "Battle 100 in Nuzlocke", REWARD_THEME, 5},
     [ACH_HARD] = {"Expert", "Combat 100 en Difficile", "Expert", "Battle 100 on Hard", REWARD_AVATAR, 7},
@@ -85,12 +87,16 @@ void settings_apply(void) {
   ui_theme = dex.theme < THEME_COUNT ? dex.theme : 0;
   ui_bubble = dex.bubble;
   lang = dex.lang & 1;
+  trainer_pre_evolutions = !dex.no_pre;
 }
 
+bool boss_recap;
+int recap_items[2];
 void achieve(int id, bool *quit) {
   if (has(id)) return;
   dex.achievements |= 1u << id;
   dex_save();
+  if(boss_recap)return;
   static char text[80];
   strcat(strcat(strcat(strcpy(text, L("SUCCÈS : ", "ACHIEVEMENT: ")), ACH_NAME(id)), "\n"), reward_name(id));
   menu_message(text, quit);
@@ -99,8 +105,8 @@ void achieve(int id, bool *quit) {
 static void achievement_row(const void *ctx, int i, int x, int y, int w) {
   (void)ctx, (void)w;
   bool ok = has(i);
-  int end = gfx_text(&font_normal, x, y, ACH_NAME(i), ok ? INK_DARK : RGB565(150, 150, 150), INK_DARK_SHADOW);
-  if (ok) ui_shiny_star(end + 2, y + 4);
+  gfx_stamp(&menu_art[ART_TROPHY],NULL,NULL,x+6,y+8,ok?-1:UI_MUTED);
+  ui_fit(&font_small,x+15,y+2,w-15,ACH_NAME(i),ok?INK_GREEN:INK_DARK,INK_DARK_SHADOW);
 }
 
 static void achievement_detail(const void *ctx, int i, int x, int y, int w, int h) {
@@ -111,8 +117,11 @@ static void achievement_detail(const void *ctx, int i, int x, int y, int w, int 
   ui_wrap(&font_small, x, y + dy + 40, w, reward_name(i), INK_BLUE, INK_DARK_SHADOW);
   if (achievements[i].kind == REWARD_AVATAR) {
     const Image *im = &trainer_pic[avatar_pics[achievements[i].value]];
-    gfx_image(im, x + (w - 64) / 2 + im->x, y + 64 + im->y);
+    gfx_stamp(im,NULL,NULL,x+w/2,y+78,-1);
   }
+  if(achievements[i].kind!=REWARD_AVATAR)
+    gfx_stamp(&menu_art[achievements[i].kind==REWARD_THEME?ART_SETTINGS:ART_TROPHY],NULL,NULL,x+w/2,y+78,-1);
+  ui_gauge(x,y+h-18,w,*(const int*)ctx,ACH_COUNT,INK_GREEN);
   gfx_text(&font_small, x, y + h - 12, has(i) ? L("Obtenu !", "Unlocked!") : L("À obtenir", "Locked"), has(i) ? INK_GREEN : INK_RED, INK_DARK_SHADOW);
 }
 
@@ -122,20 +131,23 @@ void screen_achievements(bool *quit) {
   for (int i = 0; i < ACH_COUNT; i++) got += has(i);
   strcat(strcat(strcpy(title, L("SUCCÈS  ", "ACHIEVEMENTS  ")), num(n, (unsigned)got)), " / ");
   strcat(title, num(n, ACH_COUNT));
-  Menu m = {.title = title, .n = ACH_COUNT, .row = achievement_row, .detail = achievement_detail, .hue = 3, .list_w = 120};
+  Menu m = {.title = title, .n = ACH_COUNT, .ctx=&got, .row = achievement_row, .detail = achievement_detail, .hue = 3, .list_w = 120};
   while (menu_run(&m, quit) >= 0 && !*quit) {
   }
 }
 
 /* ------------------------------------------------------------------------- paramètres */
 
-enum { SET_LANG, SET_FORMAT, SET_SAVE, SET_ANIM, SET_FAST, SET_CHOICE, SET_THEME, SET_AVATAR, SET_BUBBLE, SET_TUTO, SET_COUNT };
+enum { SET_LANG, SET_FORMAT, SET_SPRITES, SET_PRE, SET_SAVE, SET_ANIM, SET_FAST, SET_CHOICE, SET_THEME, SET_AVATAR, SET_BUBBLE, SET_TUTO, SET_COUNT };
 
 static void settings_detail(const void *ctx, int i, int x, int y, int w, int h) {
   (void)ctx, (void)h;
   const char *const help[SET_COUNT] = {
       L("Langue du jeu : FRANÇAIS ou ENGLISH. / Game language.", "Game language: FRANÇAIS or ENGLISH. / Langue du jeu."),
       L("DUO : 2 contre 2 au format VGC, 4 POKéMON choisis avant chaque combat. SIMPLE : 1 contre 1, toute l'équipe.", "DOUBLE: 2 against 2 in VGC format, 4 POKéMON chosen before each battle. SINGLE: 1 against 1, the whole team."),
+      L("Adversaires en simple : taille originale nette ou agrandissement avec lissage. En duo, taille fixe.", "Single battle foes: sharp original size or larger with smoothing. Fixed size in doubles."),
+
+      L("Inclure les Pokémon qui peuvent encore évoluer en solo et en duel. Les équipes existantes restent intactes.", "Allow unevolved Pokémon in solo and local battles. Existing teams stay intact."),
       L("Défaite : retour au palier de 10 combats, au combat perdu, ou fin de partie.",
         "After a loss: back to the last 10-battle checkpoint, to the lost battle, or game over."),
       L("Attaques, K.O. et Méga-Évolution animés.", "Animated moves, fainting and Mega Evolution."),
@@ -173,6 +185,8 @@ void screen_settings(bool *quit) {
   for (;;) {
     strcat(strcpy(lines[SET_LANG], "Langue / Language : "), lang ? "ENGLISH" : "FRANÇAIS");
     strcat(strcpy(lines[SET_FORMAT], L("Combats : ", "Battles: ")), dex.singles ? L("SIMPLE", "SINGLE") : L("DUO (VGC)", "DOUBLE (VGC)"));
+    strcpy(lines[SET_SPRITES], dex.large_foes ? L("Sprites : GRANDS ET LISSÉS","Sprites: LARGE AND SMOOTH") : L("Sprites : PETITS ET NETS","Sprites: SMALL AND SHARP"));
+    strcpy(lines[SET_PRE], dex.no_pre ? L("Sous-évolutions : NON","Unevolved: OFF") : L("Sous-évolutions : OUI","Unevolved: ON"));
     const char *saves[CHECKPOINT_COUNT] = {L("TOUS LES 10 COMBATS", "EVERY 10 BATTLES"), L("À CHAQUE COMBAT", "EVERY BATTLE"),
                                            L("JAMAIS", "NEVER")};
     strcat(strcpy(lines[SET_SAVE], L("Sauvegarde : ", "Checkpoints: ")), saves[dex.checkpoint % CHECKPOINT_COUNT]);
@@ -186,12 +200,15 @@ void screen_settings(bool *quit) {
     for (int i = 0; i < pcn; i++) pc_setting_line(i, lines[SET_COUNT + i], sizeof lines[0]);
     for (int i = 0; i < SET_COUNT + pcn; i++) items[i] = lines[i];
     m.title = L("PARAMÈTRES", "SETTINGS");
+    m.help=L("{OK} modifier   {EXE} terminer","{OK} change   {EXE} finish");m.exe=true;
     int c = menu_run(&m, quit);
     if (c < 0 || *quit) break;
     m.cursor = c;
     switch (c) {
       case SET_LANG: dex.lang ^= 1; break;
       case SET_FORMAT: dex.singles ^= 1; break;
+      case SET_PRE: dex.no_pre ^= 1; break;
+      case SET_SPRITES: dex.large_foes = !dex.large_foes; break;
       case SET_SAVE: dex.checkpoint = (uint8_t)((dex.checkpoint + 1) % CHECKPOINT_COUNT); break;
       case SET_ANIM: dex.anim ^= 1; break;
       case SET_FAST: dex.fast ^= 1; break;
@@ -212,55 +229,35 @@ void screen_settings(bool *quit) {
 
 /* ------------------------------------------------------------------------- tutoriel */
 
-static const char *const tuto[][4] = {
-    {"BIENVENUE !", "Enchaînez les combats contre des dresseurs. Après chaque victoire, choisissez UNE récompense : "
-                    "RECRUTER un des POKéMON proposés ou ENTRAÎNER un membre. La partie se sauvegarde (voir PARAMÈTRES).",
-     "WELCOME!", "Battle one trainer after another. After each victory, choose ONE reward: RECRUIT one of the offered "
-                 "POKéMON or TRAIN a member. Checkpoints: see SETTINGS."},
-    {"PRÉPARATION", "Après la récompense, le menu de préparation s'ouvre : objets, ordre de l'équipe, Carnet… "
-                    "Appuyez sur {EXE} pour lancer le combat suivant. Pendant le choix, {ALT} ouvre ce menu.",
-     "GETTING READY", "After the reward, the preparation menu opens: items, team order, POKéDEX… Press {EXE} to start the "
-                      "next battle. While choosing the reward, {ALT} opens this menu."},
-    {"LES RÉSONANCES", "Quand 3 POKéMON ou plus de l'équipe partagent un type, il RÉSONNE (niveau I à III). Chaque type a "
-                       "son effet : soin pour l'Eau, critiques pour la Roche, brûlures pour le Feu…",
-     "RESONANCES", "When 3 or more team members share a type, it RESONATES (level I to III). Each type has its own "
-                   "effect: healing for Water, critical hits for Rock, burns for Fire…"},
-    {"BOSS ET RAIDS", "Tous les 10 combats, un BOSS à l'équipe et à la stratégie fixes. Parfois, un légendaire GÉANT "
-                      "surgit (PV ×4) : vaincu, il rejoint le draft.",
-     "BOSSES AND RAIDS", "Every 10 battles, a BOSS with a fixed team and strategy. Sometimes a GIANT legendary appears "
-                         "(HP ×4): defeat it and it joins the draft."},
-    {"SPÉCIALITÉS", "Chaque dresseur a un type favori. Pendant le draft, le badge du prochain adversaire vous aide "
-                    "à préparer l'équipe.",
-     "SPECIALTIES", "Each trainer has a favorite type. During the draft, the next opponent's badge helps you prepare "
-                    "your team."},
-    {"COMBATS EN DUO", "Les combats se jouent à 2 contre 2. Juste avant, vous voyez les 6 POKéMON adverses et "
-                       "choisissez les 4 qui combattront : les 2 premiers ouvrent. Séisme et Surf touchent plusieurs "
-                       "POKéMON.",
-     "DOUBLE BATTLES", "Battles are 2 against 2. Just before, you see the 6 opposing POKéMON and choose the 4 that will "
-                       "fight: the first 2 lead. Earthquake and Surf hit several POKéMON."},
-    {"MÉGA ET OBJETS", "Le MÉGA-ANNEAU arrive au combat 10 : {ALT} dans le menu des attaques. L'ÉCHO-PRISME compte "
-                       "double pour les Résonances.",
-     "MEGA AND ITEMS", "The MEGA RING comes at battle 10: {ALT} in the move menu. The ECHO PRISM counts double for "
-                       "Resonances."},
-    {"CARNET ET SUCCÈS", "Le CARNET garde les POKéMON vus et obtenus : tous les 50, un objet offert au départ. Les "
-                         "SUCCÈS débloquent thèmes et personnages.",
-     "POKéDEX & GOALS", "The POKéDEX keeps the POKéMON seen and obtained: every 50, a free item at the start. "
-                        "ACHIEVEMENTS unlock themes and characters."},
-    {"COMMANDES", "{OK} : valider, accélérer le texte. {BACK} : annuler, passer les animations. {ALT} : Méga-Évolution, "
-                  "menu du draft. {EXE} : combat suivant. Langue et vitesse : PARAMÈTRES.",
-     "CONTROLS", "{OK}: confirm, speed up text. {BACK}: cancel, skip animations. {ALT}: Mega Evolution, draft menu. {EXE}: "
-                 "next battle. Language and speed: SETTINGS."},
+static const char *const tuto[][4]={
+ {"DÉPART","Choisis ton premier Pokémon.\nAprès une victoire, recrute une des cinq propositions ou garde ton équipe.\nXNT ouvre les fiches et les aides.","START","Choose a starter.\nAfter a win, pick one of five recruits or keep your team.\nXNT opens details and help."},
+ {"ÉQUIPE","Réorganiser ouvre la liste.\n{ALT} affiche les six stats.\nEntraîne ton équipe ou ouvre Objets pour acheter et équiper.","TEAM","Reorder opens the list.\n{ALT} shows all six stats.\nTrain your team or open Items to shop and equip gear."},
+ {"POUVOIRS","Choisis un pouvoir par partie.\n{ALT} prépare ou annule.\n{OK} valide ton attaque.\nUn pouvoir par combat et par camp.","POWERS","Choose one power per run.\n{ALT} previews or cancels.\n{OK} confirms your move.\nOne use per side per battle."},
+ {"DYNAMAX","Disponible dès le départ.\nAucun objet obligatoire.\nTrois tours de capacités Max.\nChanger de Pokémon y met fin.","DYNAMAX","Available from the start.\nNo held item required.\nUse Max Moves for three turns.\nSwitching out ends it."},
+ {"GIGAMAX","Boss 10 : Gigamax du starter.\nÉquipe permet de le désactiver.\nLa Maxi Soupe donne une forme Gigamax aux espèces compatibles.","GIGANTAMAX","Boss 10 unlocks starter G-Max.\nToggle it in Team.\nMax Soup grants eligible species a Gigantamax form."},
+ {"MÉGA-ÉVOLUTION","Après le boss 10, donne la Méga-Gemme adaptée au Pokémon.\nSa nouvelle forme reste active après un changement.","MEGA EVOLUTION","After boss 10, give your Pokémon its matching Mega Stone.\nIts new form lasts after a switch."},
+ {"TÉRACRISTAL","Starter à type Téra spécial.\nAprès le boss 10, utilise un éclat ou achète la CT Téra Explosion.\nUn échange annule la Téra.","TERASTALLIZE","Custom starter Tera type.\nAfter boss 10, use a shard or buy the Tera Blast TM.\nSwitching ends the effect."},
+ {"ATTAQUES Z","Boss 10 : équipe le cristal offert pour ton starter.\nUn cristal spécial exige aussi le bon Pokémon et la bonne attaque.","Z-MOVES","After boss 10, equip a matching crystal.\nSpecial crystals also need the right Pokémon and move."},
+ {"COMBATS DUO","Choisis quatre Pokémon.\nLes deux premiers commencent.\n← → cible un adversaire.\n↓ vise un allié si possible.","DOUBLES","Choose four Pokémon.\nThe first two lead.\n← → selects an opponent.\n↓ targets an ally if allowed."},
+ {"BOSS ET RAIDS","Un boss tous les dix combats.\nUn géant vaincu peut rejoindre ton équipe.\nAprès le combat 100, continue en mode infini.","BOSSES AND RAIDS","A boss every ten battles.\nDefeat a giant to recruit it.\nAfter battle 100, keep going in endless mode."},
+ {"CARNET ET SUCCÈS","Chaque série de 50 espèces obtenues offre un objet au départ.\nLes succès débloquent des thèmes et des personnages.","DEX AND GOALS","Every 50 species caught grant a starting item.\nAchievements unlock themes and characters."},
+ {"REPRISE","← → change de sauvegarde au titre.\nBoîte à outils ouvre le retour au menu.\nLa préparation est gardée. Un combat en cours recommence.","RESUME","← → changes save slots at the title.\nToolbox returns to the title.\nPreparation is saved. An ongoing battle restarts."},
+ {"COMMANDES","VAR alterne vitesse x1 et x2 en combat.\n{BACK} passe les animations.\nEn duel local, {BACK} revient au choix précédent.","CONTROLS","VAR toggles x1 and x2 battle speed.\n{BACK} skips animations.\nIn local draft, {BACK} undoes the last pick."}
 };
 
 static void draw_tuto(const void *ctx) {
   int p = *(const int *)ctx;
   char title[32], a[12], b[12];
   ui_background(0);
-  strcat(strcat(strcat(strcpy(title, L("TUTORIEL  ", "TUTORIAL  ")), num(a, (unsigned)p + 1)), " / "), num(b, (unsigned)COUNT(tuto)));
+  strcat(strcat(strcat(strcpy(title, L("TUTORIEL  ", "TUTORIAL  ")), num(a, (unsigned)p + 1)), " / "), num(b, (unsigned)(dex.tuto?COUNT(tuto):3)));
   ui_title(title);
   ui_window(6, 20, SCREEN_W - 12, 126);
-  gfx_text(&font_normal, 14, 23, tuto[p][2 * lang], INK_BLUE, INK_DARK_SHADOW);
-  ui_wrap_lines(&font_normal, 14, 39, SCREEN_W - 28, 14, 7, tuto[p][2 * lang + 1], INK_DARK, INK_DARK_SHADOW);
+  static const uint8_t art[]={ART_GIVE,ART_STATS,ART_MOVES,ART_MAX,ART_MAX,ART_MEGA,ART_TERA,ART_Z,ART_REORDER,ART_TROPHY,ART_DEX,ART_BAG,ART_SETTINGS};
+  gfx_stamp(&menu_art[art[p]],NULL,NULL,23,33,-1);
+  ui_icon_at(p==3?SPECIES_PIKACHU:p==4?SPECIES_LAPRAS:p==6?SPECIES_EEVEE:p==7?SPECIES_RAICHU:SPECIES_CHARIZARD,187,34);
+  gfx_fill(14,46,186,1,UI_LINE);
+  gfx_text(&font_normal, 37, 25, tuto[p][2 * lang], INK_BLUE, INK_DARK_SHADOW);
+  ui_wrap_lines(&font_normal, 14, 49, SCREEN_W - 28, 13, 7, tuto[p][2 * lang + 1], INK_DARK, INK_DARK_SHADOW);
   ui_footer(L("{OK} / → suite   ← précédent   {BACK} passer", "{OK} / → next   ← previous   {BACK} skip"));
 }
 
@@ -272,7 +269,7 @@ void tutorial(bool *quit) {
     if (k & KEY_HOME) return (void)(*quit = true);
     if (k & KEY_BACK) break;
     int q = p + ((k & (KEY_OK | KEY_RIGHT)) ? 1 : 0) - ((k & KEY_LEFT) && p ? 1 : 0);
-    if (q >= COUNT(tuto)) break;
+    if (q >= (dex.tuto?COUNT(tuto):3)) break;
     if (q != p) p = q, gfx_render(0, 0, SCREEN_W, SCREEN_H, draw_tuto, &p);
   }
   dex.tuto = 1;
@@ -342,11 +339,11 @@ static void draw_fame(const void *ctx) {
       int x = 4 + (i % 3) * 70, y = 19 + (i / 3) * 70;
       ui_window(x, y, 68, 69);
       gfx_clip_push(x + 3, y + 3, 62, 47); /* le sprite reste dans son cadre, au-dessus du nom */
-      ui_pokemon(t->mon[i].species, t->mon[i].shiny, false, x + 2, y - 8);
+      ui_portrait(t->mon[i].species, t->mon[i].shiny, false, false, x + 34, y + 27);
       gfx_clip_pop();
       gfx_fill(x + 4, y + 50, 60, 1, RGB565(208, 208, 200));
-      const char *n = species_names[t->mon[i].species];
-      gfx_text(&font_small, x + 34 - text_width(&font_small, n) / 2, y + 52, n, INK_DARK, INK_DARK_SHADOW);
+      const char *n = species_name(t->mon[i].species);
+      ui_center(&font_small, x + 3, y + 52, 62, n, INK_DARK, INK_DARK_SHADOW);
     }
     for (int k = 0; k < 8; k++) {
       int x = (f->frame * 7 + k * 53) % SCREEN_W, y = 18 + (k * 37 + f->frame * 3) % 140;
@@ -364,13 +361,26 @@ static void draw_fame(const void *ctx) {
     gfx_text(&font_small, 130 - text_width(&font_small, value), y, value, INK_BLUE, INK_DARK_SHADOW); \
     y += 12;                                                                        \
   } while (0)
+  if (f->page==2) {
+    const RunStats *s=f->stats;
+    const char *names[]={L("Méga","Mega"),L("Téra","Tera"),"Dynamax","Z"};
+    LINE(L("Pouvoir","Power"), names[run_power(f->run)]);
+    LINE(L("Activations","Activations"), num(v,s->megas+s->uses));
+    LINE(L("Tours joués","Turns played"),num(v,s->turns));
+    LINE(L("PV infligés","Damage dealt"),num(v,s->damage));
+    LINE(L("PV reçus","Damage taken"),num(v,s->taken));
+    LINE(L("Infligés / tour","Dealt / turn"),s->turns ? num(v,s->damage/s->turns) : "-");
+    LINE(L("Reçus / tour","Taken / turn"),s->turns ? num(v,s->taken/s->turns) : "-");
+    LINE(L("Solde","Balance"),num(v,f->run->money));
+    return;
+  }
   LINE(L("Combat atteint", "Battle reached"), num(v, f->run->battle));
   LINE(L("Difficulté", "Difficulty"), diff[run_difficulty(f->run->flags) % 3]);
   LINE(L("Mode", "Mode"), f->run->flags & RUN_NUZLOCKE ? L("Nuzlocke", "Nuzlocke") : "Normal");
   LINE(L("POKéMON mis K.O.", "POKéMON knocked out"), num(v, f->stats->kos));
   LINE(L("PV infligés", "HP dealt"), num(v, f->stats->damage));
   LINE(L("Coups critiques", "Critical hits"), num(v, f->stats->crits));
-  LINE(L("Méga-Évolutions", "Mega Evolutions"), num(v, f->stats->megas));
+  LINE(L("Activations", "Power uses"), num(v, f->stats->megas+f->stats->uses));
   LINE(L("Chromatiques", "Shinies"), num(v, f->stats->shinies));
   for (int i = 0; i < 8; i++) v[i] = "0123456789ABCDEF"[(f->stats->seed >> (28 - 4 * i)) & 15];
   v[8] = 0;
@@ -384,7 +394,7 @@ static void draw_fame(const void *ctx) {
 
 void hall_of_fame(const Run *run, const RunStats *stats, const char *title, bool *quit) {
   Fame f = {run, stats, title, 0, 0};
-  while (!*quit && f.page < 2) {
+  while (!*quit && f.page < 3) {
     gfx_render(0, 0, SCREEN_W, SCREEN_H, draw_fame, &f);
     uint16_t k = input_wait_frame();
     f.frame++;
@@ -417,7 +427,7 @@ static void draw_ending(const void *ctx) {
     int x = SCREEN_W - local * 6;
     if (x < (SCREEN_W - 64) / 2) x = (SCREEN_W - 64) / 2;
     ui_pokemon(e->team->mon[i].species, e->team->mon[i].shiny, false, x, 56);
-    const char *name = species_names[e->team->mon[i].species];
+    const char *name = species_name(e->team->mon[i].species);
     if (local > 25) gfx_text(&font_normal, (SCREEN_W - text_width(&font_normal, name)) / 2, 120, name, INK_LIGHT, RGB565(40, 40, 80));
   }
   if (t >= 40 + 50 * e->team->count) {

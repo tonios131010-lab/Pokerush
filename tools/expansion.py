@@ -9,7 +9,15 @@ import json
 import re
 from pathlib import Path
 
-DEFAULT_ROOT = Path(__file__).resolve().parent.parent / "pokeemerald-expansion-master" / "pokeemerald-expansion-master"
+import sys
+PROJECT = Path(__file__).resolve().parent.parent
+if getattr(sys, 'frozen', False):
+    here = Path(sys.executable).resolve().parent
+    # La distribution seule contient ses sources dans Projet. Dans le dépôt,
+    # les modifications du Studio doivent porter sur les sources principales.
+    PROJECT = next((p for p in (here / "Projet", here, *here.parents)
+                    if (p / "data/roster.csv").is_file() and (p / "tools/gen_data.py").is_file()), here)
+DEFAULT_ROOT = PROJECT / "vendor" / "expansion"
 
 # ------------------------------------------------------------------------- évaluation d'expressions C
 
@@ -190,7 +198,7 @@ def field(block, name):
 
 # Espèces propres au jeu, absentes de l'expansion : leurs graphismes sont dans assets/ (dessinés par
 # tools/claude_code_art.py), sous forme de chemins plutôt que de symboles de l'expansion.
-CUSTOM_ART = Path(__file__).resolve().parent.parent / "assets" / "claude_code"
+CUSTOM_ART = PROJECT / "assets" / "claude_code"
 CUSTOM_SPECIES = {
     "SPECIES_CLAUDE_CODE": {
         "types": ["TYPE_ELECTRIC", "TYPE_PSYCHIC"], "abilities": ["ABILITY_DOWNLOAD", "ABILITY_ADAPTABILITY", None],
@@ -475,6 +483,12 @@ class Expansion:
             for form, item, _ in forms.get("SPECIES_" + r["espece"], []):
                 if form in sp and form[8:] not in keys and not form.endswith("_TERA"):
                     out.append((form[8:], r["nom"], sp[form], r["legendaire"] == "1", i, item, "form"))
+        # Les entrées du duel suivent toutes les formes pour conserver les indices des sauvegardes.
+        with open(Path(data_dir) / "duel.csv", encoding="utf-8", newline="") as f:
+            for r in csv.DictReader(f, delimiter=";"):
+                key = r["espece"]
+                mon = sp["SPECIES_" + key]
+                out.append((key, r["nom"], mon, mon["legendary"], None, None, "duel"))
         return out
 
     # --------------------------------------------------------------- polices

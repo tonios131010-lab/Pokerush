@@ -5,8 +5,8 @@
 #   make run        installe sur la calculatrice branchée en USB (nwlink)
 #   make assets     régénère build/gen/ depuis assets/ et data/ (Python 3 + Pillow)
 #   make top        les 30 plus gros symboles (où part la flash)
-#   make sim        version PC (build/sim/pokerush) : la fenêtre, la manette et le son (voir sim/), ou
-#                   des captures d'écran avec SIM_SCRIPT ; la version à distribuer : tools/build_pc.py
+#   make sim        simulateur (build/sim/pokerush) : fenêtre, manette et son sous Windows,
+#                   captures avec SIM_SCRIPT sur tous les systèmes ; la version à distribuer : tools/build_pc.py
 #   make clean
 #   make DEBUG=1    -Og -g, sans LTO (pour lire le .map et les symboles)
 #
@@ -28,7 +28,7 @@ OBJD  = $(BUILD)/obj
 
 # Flash : espace des apps d'Epsilon <= 26 (0x90200000..0x903F0000). Epsilon 26.4 sur N0120
 # en donne plus (2,44 Mo), mais on vise le plus petit pour s'installer partout.
-FLASH_BUDGET = 2031616
+FLASH_BUDGET = 2531616
 # RAM : Epsilon 23.2 donne 148 928 octets aux apps (pile à part). On garde ~17 Ko de marge.
 RAM_BUDGET = 131072
 
@@ -38,7 +38,7 @@ RAM_BUDGET = 131072
 SRC = $(wildcard src/*.c src/*/*.c)
 
 ASSET_PNG = $(wildcard assets/*.png assets/*/*.png assets/*/*/*.png assets/*/*.gif)
-DATA_SRC  = $(wildcard data/*.csv data/*.json)
+DATA_SRC  = $(wildcard data/*.csv data/*.json data/*.txt)
 GEN_SRC   =
 GEN_STAMP =
 ifneq ($(wildcard tools/convert_assets.py),)
@@ -55,7 +55,7 @@ OBJ = $(patsubst %.c,$(OBJD)/%.o,$(SRC)) $(patsubst $(GEN)/%.c,$(OBJD)/gen/%.o,$
 # ---------------------------------------------------------------------------
 # Options
 
-EADK_CFLAGS := $(shell $(NWLINK) eadk-cflags-device)
+EADK_CFLAGS = $(shell $(NWLINK) eadk-cflags-device)
 
 CFLAGS  = -std=c11 $(EADK_CFLAGS) -Isrc -I$(GEN)
 CFLAGS += -Wall -Wextra -Wno-unused-parameter -Wshadow -Wstack-usage=2048
@@ -109,14 +109,14 @@ $(BUILD)/icon.o: assets/icon.png
 
 # Fichiers générés : un tampon par outil, les .h/.c qu'il produit en dépendent.
 $(GEN)/assets.c: $(GEN)/.assets ;
-$(GEN)/.assets: tools/convert_assets.py tools/expansion.py assets/manifest.json data/roster.csv $(ASSET_PNG)
+$(GEN)/.assets: tools/menu_icons.py tools/convert_assets.py tools/expansion.py assets/manifest.json data/roster.csv data/duel.csv data/items.csv tools/gen_data.py $(ASSET_PNG)
 	@mkdir -p $(@D)
 	@echo "ASSETS  $(GEN)"
 	$(Q)$(PY) tools/convert_assets.py assets $(GEN)
 	@touch $@
 
 $(GEN)/data.c: $(GEN)/.data ;
-$(GEN)/.data: tools/gen_data.py tools/expansion.py $(DATA_SRC)
+$(GEN)/.data: tools/gen_data.py tools/expansion.py tools/stat_overrides.py tools/move_overrides.py tools/tuning.py $(DATA_SRC)
 	@mkdir -p $(@D)
 	@echo "DATA    $(GEN)"
 	$(Q)$(PY) tools/gen_data.py data $(GEN)
@@ -152,36 +152,49 @@ SIM_LIBS =
 ifeq ($(OS),Windows_NT)
 # les champs de bits doivent être rangés comme sur la calculatrice (disposition GCC, pas MS)
 SIM_CFLAGS += -mno-ms-bitfields
-SIM_LIBS += -luser32 -lgdi32
+SIM_DEFS = -DPOKERUSH_PC
+SIM_LIBS += -luser32 -lgdi32 -lwinmm
 endif
 .PHONY: sim
 sim: $(BUILD)/sim/$(APP)
 $(BUILD)/sim/$(APP): $(SRC) $(GEN_SRC) $(wildcard sim/*.c sim/*.h) $(wildcard src/*/*.h) | $(GEN_STAMP)
 	@mkdir -p $(@D)
 	@echo "SIM     $@"
-	$(Q)$(HOSTCC) $(SIM_CFLAGS) -DPOKERUSH_PC $(SRC) $(GEN_SRC) $(wildcard sim/*.c) $(SIM_LIBS) -lwinmm -o $@
+	$(Q)$(HOSTCC) $(SIM_CFLAGS) $(SIM_DEFS) $(SRC) $(GEN_SRC) $(wildcard sim/*.c) $(SIM_LIBS) -o $@
 
 # Tests sur PC : la sauvegarde (Base64, fichiers d'Epsilon, pokemon.py) et les données générées.
 .PHONY: test
-test: $(BUILD)/sim/test_save $(BUILD)/sim/test_data $(BUILD)/sim/test_battle $(BUILD)/sim/test_trainer
+TEST_BINS = $(BUILD)/sim/test_save $(BUILD)/sim/test_data $(BUILD)/sim/test_battle $(BUILD)/sim/test_mechanics $(BUILD)/sim/test_trainer
+test: $(TEST_BINS)
 	$(Q)mkdir -p $(BUILD)/sim/test && SIM_OUT=$(BUILD)/sim/test SIM_SCRIPT=x $(BUILD)/sim/test_save
 	$(Q)$(BUILD)/sim/test_data
 	$(Q)$(BUILD)/sim/test_battle
+	$(Q)$(BUILD)/sim/test_mechanics
 	$(Q)$(BUILD)/sim/test_trainer
+# Recompiler les tests aussi après une modification d'en-tête.
+$(TEST_BINS): $(wildcard src/*/*.h sim/*.h)
 $(BUILD)/sim/test_trainer: tests/test_trainer.c src/game/trainer.c src/game/ai.c src/game/battle.c $(GEN)/data.c $(GEN)/assets.c | $(GEN_STAMP)
 	@mkdir -p $(@D)
-	$(Q)$(HOSTCC) $(SIM_CFLAGS) -O2 $^ -o $@
+	$(Q)$(HOSTCC) $(SIM_CFLAGS) -O2 $(filter %.c,$^) -o $@
 $(BUILD)/sim/test_battle: tests/test_battle.c src/game/battle.c $(GEN)/data.c | $(GEN_STAMP)
 	@mkdir -p $(@D)
-	$(Q)$(HOSTCC) $(SIM_CFLAGS) -O2 $^ -o $@
-$(BUILD)/sim/test_save: tests/test_save.c src/core/base64.c src/core/save.c src/platform/storage.c $(GEN)/data.c sim/eadk_host.c | $(GEN_STAMP)
+	$(Q)$(HOSTCC) $(SIM_CFLAGS) -O2 $(filter %.c,$^) -o $@
+$(BUILD)/sim/test_mechanics: tests/test_mechanics.c src/game/battle.c $(GEN)/data.c | $(GEN_STAMP)
 	@mkdir -p $(@D)
-	$(Q)$(HOSTCC) $(SIM_CFLAGS) $^ $(SIM_LIBS) -o $@
+	$(Q)$(HOSTCC) $(SIM_CFLAGS) -O2 $(filter %.c,$^) -o $@
+$(BUILD)/sim/test_save: tests/test_save.c src/core/dex.c src/core/base64.c src/core/save.c src/platform/storage.c $(GEN)/data.c sim/eadk_host.c | $(GEN_STAMP)
+	@mkdir -p $(@D)
+	$(Q)$(HOSTCC) $(SIM_CFLAGS) $(filter %.c,$^) $(SIM_LIBS) -o $@
 $(BUILD)/sim/test_data: tests/test_data.c src/game/battle.c $(GEN)/data.c | $(GEN_STAMP)
 	@mkdir -p $(@D)
-	$(Q)$(HOSTCC) $(SIM_CFLAGS) $^ -o $@
+	$(Q)$(HOSTCC) $(SIM_CFLAGS) $(filter %.c,$^) -o $@
 
 clean:
 	$(Q)rm -rf $(BUILD)
 
 -include $(OBJ:.o=.d)
+
+# Linux, sans fenêtre. SIM_OUT est temporaire pour chaque parcours.
+.PHONY: test-dev
+test-dev: test sim
+	$(Q)$(PY) tools/test_campaign.py

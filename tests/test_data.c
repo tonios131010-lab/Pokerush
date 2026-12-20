@@ -50,8 +50,8 @@ static void test_categories(void) {
 
 static void test_species(void) {
   const SpeciesInfo *z = &species_info[SPECIES_CHARIZARD];
-  CHECK(!strcmp(species_names[SPECIES_CHARIZARD], "DRACAUFEU"));
-  CHECK(!strcmp(species_names[SPECIES_GHOLDENGO], "GROMAGO"));
+  CHECK(!strcmp(species_name(SPECIES_CHARIZARD), "DRACAUFEU"));
+  CHECK(!strcmp(species_name(SPECIES_GHOLDENGO), "GROMAGO"));
   CHECK(z->dex == 6 && z->type1 == TYPE_FIRE && z->type2 == TYPE_FLYING && z->ability0 == ABILITY_BLAZE);
   CHECK(z->base[STAT_HP] == 78 && z->base[STAT_SPA] == 109 && z->base[STAT_SPE] == 100 && !z->legendary);
   CHECK(species_info[SPECIES_MIRAIDON].dex == 1008 && species_info[SPECIES_MIRAIDON].legendary);
@@ -60,11 +60,16 @@ static void test_species(void) {
   CHECK(species_info[SPECIES_CLEFABLE].type1 == TYPE_FAIRY && species_info[SPECIES_CLEFABLE].type2 == TYPE_FAIRY);
   CHECK(learns(SPECIES_CHARIZARD, MOVE_FLAMETHROWER) && learns(SPECIES_CHARIZARD, MOVE_PROTECT));
   CHECK(!learns(SPECIES_CHARIZARD, MOVE_SURF));
+  CHECK(NATIONAL_COUNT == 1025);
+  for (int i=0; i<NATIONAL_COUNT; i++) {
+    Pokemon p = {.species = national_species[i]};
+    CHECK(p.species == national_species[i] && p.species < NUM_SPECIES && pokemon_species(&p)->dex == i+1);
+  }
   int legendaries = 0;
   for (int i = 0; i < NUM_SPECIES; i++) {
     const SpeciesInfo *s = &species_info[i];
     legendaries += s->legendary && i < NUM_BASE_SPECIES;
-    CHECK((s->is_mega || s->is_form) == (i >= NUM_BASE_SPECIES));
+    CHECK((s->is_mega || s->is_form) == (i >= NUM_BASE_SPECIES && i < DUEL_START));
     CHECK(s->learn_cnt >= 4 && s->learn_ofs + s->learn_cnt <= LEARNSET_SIZE);
     for (uint8_t k = 0; k < s->learn_cnt; k++) CHECK(species_learnset(s, k) > 0 && species_learnset(s, k) < NUM_MOVES);
   }
@@ -73,24 +78,24 @@ static void test_species(void) {
   const SpeciesInfo *c = &species_info[SPECIES_CLAUDE_CODE];
   CHECK(SPECIES_CLAUDE_CODE == NUM_BASE_SPECIES - 1 && !c->legendary && c->tier == 7 && c->dex == 0);
   CHECK(c->type1 == TYPE_ELECTRIC && c->type2 == TYPE_PSYCHIC && c->ability0 == ABILITY_DOWNLOAD);
-  CHECK(learns(SPECIES_CLAUDE_CODE, MOVE_THUNDERBOLT) && !strcmp(species_names_fr[SPECIES_CLAUDE_CODE], "CLAUDE CODE"));
+  CHECK(learns(SPECIES_CLAUDE_CODE, MOVE_THUNDERBOLT) && !strcmp(species_label(SPECIES_CLAUDE_CODE,0), "CLAUDE CODE"));
 }
 
 /* Les deux langues : chaque nom existe en français et en anglais, L() choisit selon lang. */
 static void test_languages(void) {
-  CHECK(!strcmp(species_names_fr[SPECIES_CHARIZARD], "DRACAUFEU") && !strcmp(species_names_en[SPECIES_CHARIZARD], "CHARIZARD"));
-  CHECK(!strcmp(move_names_en[MOVE_SURF], "SURF") && !strcmp(move_names_en[MOVE_THUNDERBOLT], "THUNDERBOLT"));
+  CHECK(!strcmp(species_label(SPECIES_CHARIZARD,0), "DRACAUFEU") && !strcmp(species_label(SPECIES_CHARIZARD,1), "CHARIZARD"));
+  CHECK(!strcmp(move_label(MOVE_SURF,1), "SURF") && !strcmp(move_label(MOVE_THUNDERBOLT,1), "THUNDERBOLT"));
   CHECK(!strcmp(item_names_en[ITEM_LEFTOVERS], "LEFTOVERS") && !strcmp(item_names_en[ITEM_HEAVY_BOOTS], "HEAVY-DUTY BOOTS"));
   CHECK(!strcmp(ability_names_en[ABILITY_INTIMIDATE], "INTIMIDATE") && !strcmp(type_names_en[TYPE_FIRE], "FIRE"));
   CHECK(!strcmp(nature_names_en[3], "ADAMANT") && !strcmp(item_names_en[ITEM_CHARIZARDITE_X], "CHARIZARDITE X"));
-  for (int i = 1; i < NUM_SPECIES; i++) CHECK(species_names_en[i][0] && species_names_fr[i][0]);
-  for (int i = 1; i < NUM_MOVES; i++) CHECK(move_names_en[i][0]);
+  for (int i = 1; i < NUM_SPECIES; i++) CHECK(species_label(i,1)[0] && species_label(i,0)[0]);
+  for (int i = 1; i < NUM_MOVES; i++) CHECK(move_label(i,1)[0]);
   for (int i = 1; i < NUM_ITEMS; i++) CHECK(item_names_en[i][0] && item_descs_en[i][0]);
   for (int i = 1; i < NUM_ABILITYS; i++) CHECK(ability_names_en[i][0] && ability_descs_en[i][0]);
   lang = 1;
-  CHECK(!strcmp(species_names[SPECIES_GARCHOMP], "GARCHOMP") && !strcmp(L("oui", "yes"), "yes"));
+  CHECK(!strcmp(species_name(SPECIES_GARCHOMP), "GARCHOMP") && !strcmp(L("oui", "yes"), "yes"));
   lang = 0;
-  CHECK(!strcmp(species_names[SPECIES_GARCHOMP], "CARCHACROK"));
+  CHECK(!strcmp(species_name(SPECIES_GARCHOMP), "CARCHACROK"));
 }
 
 static void test_megas(void) {
@@ -104,7 +109,7 @@ static void test_megas(void) {
   CHECK(mega_form(SPECIES_GARDEVOIR, ITEM_GARDEVOIRITE) > 0 && mega_form(SPECIES_RAYQUAZA, ITEM_NONE) < 0);
   int megas = 0;
   int forms = 0;
-  for (int i = NUM_BASE_SPECIES; i < NUM_SPECIES; i++) {
+  for (int i = NUM_BASE_SPECIES; i < DUEL_START; i++) {
     const SpeciesInfo *s = &species_info[i];
     CHECK(s->is_mega != s->is_form && s->mega_base < NUM_BASE_SPECIES);
     if (s->is_mega) megas++;
@@ -131,7 +136,7 @@ static void test_moves_items(void) {
   CHECK(move_priority(&move_info[MOVE_TRICK_ROOM]) == -7 && move_info[MOVE_TRICK_ROOM].effect == EFFECT_TRICK_ROOM);
   CHECK(move_is_status(&move_info[MOVE_SWORDS_DANCE]) && move_info[MOVE_SWORDS_DANCE].effect == EFFECT_U_ATK_UP2);
   CHECK(move_info[MOVE_LEAF_BLADE].high_crit && move_info[MOVE_HYPER_VOICE].sound);
-  CHECK(!strcmp(move_names[MOVE_FLAMETHROWER], "LANCE-FLAMMES"));
+  CHECK(!strcmp(move_name(MOVE_FLAMETHROWER), "LANCE-FLAMMES"));
   CHECK(item_info[ITEM_CHARCOAL].effect == ITEM_EFFECT_TYPE_BOOST && item_info[ITEM_CHARCOAL].type == TYPE_FIRE);
   CHECK(item_info[ITEM_FAIRY_FEATHER].type == TYPE_FAIRY);
   CHECK(item_info[ITEM_LIFE_ORB].effect == ITEM_EFFECT_LIFE_ORB && item_info[ITEM_LIFE_ORB].rarity == 3);
@@ -150,6 +155,10 @@ static void test_stats(void) {
   CHECK(pokemon_stat(&p, STAT_SPE) == 115 && pokemon_stat(&p, STAT_ATK) == 80 && pokemon_stat(&p, STAT_SPA) == 114);
   p.nature = 15; /* Modeste : +Atq. Spé., -Attaque */
   CHECK(!strcmp(nature_names[15], "MODESTE") && pokemon_stat(&p, STAT_SPA) == 125);
+  p.training=training_unit(STAT_SPA)*32+training_unit(STAT_SPE)*32+2;
+  CHECK(training_sum(&p)==66 && pokemon_stat(&p,STAT_SPA)==157 && pokemon_stat(&p,STAT_HP)==140);
+  const SpeciesInfo *mega=&species_info[SPECIES_CHARIZARD_MEGA_X];
+  CHECK(trained_stat(&p,mega,STAT_SPA)==species_stat(mega,p.nature,STAT_SPA)+32);
   CHECK(pokemon_ability(&p) == ABILITY_BLAZE);
   p.ability = 1; /* talent caché : Force Soleil */
   CHECK(pokemon_ability(&p) == ABILITY_SOLAR_POWER);

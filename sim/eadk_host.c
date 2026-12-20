@@ -16,6 +16,10 @@
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>
+#ifdef _WIN32
+#define WIN32_LEAN_AND_MEAN
+#include <windows.h>
+#endif
 #ifdef POKERUSH_PC
 #include "pc_host.h"
 #endif
@@ -82,7 +86,7 @@ static void next_token(void) {
   static const struct { const char *name; eadk_key_t key; } names[] = {
       {"left", eadk_key_left}, {"up", eadk_key_up}, {"down", eadk_key_down}, {"right", eadk_key_right},
       {"ok", eadk_key_ok}, {"back", eadk_key_back}, {"home", eadk_key_home}, {"shift", eadk_key_shift},
-      {"exe", eadk_key_exe}};
+      {"xnt",eadk_key_xnt},{"toolbox", eadk_key_toolbox}, {"exe", eadk_key_exe}};
   for (;;) {
     while (*script == ' ') script++;
     if (!*script) {
@@ -166,12 +170,25 @@ uint8_t *sim_storage_area(uint32_t *size) {
   return storage;
 }
 
-void sim_storage_commit(void) {
+bool sim_storage_commit(void) {
   char path[512];
   storage_path(path, sizeof path);
-  FILE *f = fopen(path, "wb");
-  if (f) fwrite(storage, 1, SIM_STORAGE, f), fclose(f);
-  if (interactive()) return;
+  char temp[524], backup[524];
+  snprintf(temp, sizeof temp, "%s.tmp", path);
+  snprintf(backup, sizeof backup, "%s.bak", path);
+  FILE *f = fopen(temp, "wb");
+  if (!f) return false;
+  bool ok = fwrite(storage, 1, SIM_STORAGE, f) == SIM_STORAGE;
+  if (fclose(f)) ok = false;
+#ifdef _WIN32
+  if (ok && GetFileAttributesA(path) != INVALID_FILE_ATTRIBUTES)
+    ok = CopyFileA(path, backup, FALSE) != 0;
+  if (ok) ok = MoveFileExA(temp, path, MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH) != 0;
+#else
+  if (ok) ok = rename(temp, path) == 0;
+#endif
+  if (!ok) { remove(temp); return false; }
+  if (interactive()) return true;
   for (uint32_t p = 0; p + 2 <= SIM_STORAGE;) {
     uint16_t n = (uint16_t)(storage[p] | storage[p + 1] << 8);
     if (!n) break;
@@ -189,6 +206,7 @@ void sim_storage_commit(void) {
     }
     p += n;
   }
+  return true;
 }
 
 uint32_t eadk_random(void) {

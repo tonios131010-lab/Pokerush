@@ -31,7 +31,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from expansion import Expansion  # noqa: E402
 
 MAX_OFS = 1 << 22  # largeur des champs de Image (src/gfx/image.h)
-MAX_PAL = 1 << 11
+MAX_PAL = 1 << 12
 FRAME, ICON = 64, 32
 
 warnings = []
@@ -82,7 +82,7 @@ def indexed(path):
         raise AssetError(f"{path} : PNG non indexé ({im.mode})")
     raw = im.getpalette() or []
     pal = [tuple(raw[i:i + 3]) for i in range(0, len(raw), 3)]
-    return im.width, im.height, list(im.getdata()), pal
+    return im.width, im.height, list(im.get_flattened_data() if hasattr(im, "get_flattened_data") else im.getdata()), pal
 
 
 def crop_indices(w, h, idx, x0, y0, x1, y1):
@@ -96,14 +96,42 @@ def crop_indices(w, h, idx, x0, y0, x1, y1):
     return [r[cx0:cx1] for r in rows[cy0:cy1]], cx1 - cx0, cy1 - cy0, cx0, cy0
 
 
-def deflate(data, prefix=b""):
+def deflate_z(data, prefix=b""):
     """Compression deflate brute (RFC 1951, zlib niveau 9), décodée par src/gfx/display.c ; prefix :
     dictionnaire déjà décodé juste avant (la 1re image d'une animation pour la 2e)."""
-    if prefix:
-        c = zlib.compressobj(9, zlib.DEFLATED, -15, 9, zlib.Z_DEFAULT_STRATEGY, zdict=bytes(prefix))
-    else:
-        c = zlib.compressobj(9, zlib.DEFLATED, -15, 9)
-    return c.compress(bytes(data)) + c.flush()
+    # Même décodeur sur calculatrice. Les minuscules sprites profitent parfois
+    # de la recherche plus courte des niveaux 1 et 4 ou de codes fixes.
+    raw = bytes(data)
+    opts = {"zdict": bytes(prefix)} if prefix else {}
+    def encode(level, strategy):
+        c = zlib.compressobj(level, zlib.DEFLATED, -15, 8, strategy, **opts)
+        return c.compress(raw) + c.flush()
+    return min((encode(level,strategy) for level,strategy in
+                [(9,0),(4,0),(1,0),(9,zlib.Z_FILTERED),(9,zlib.Z_FIXED)]), key=len)
+
+
+import ctypes as ct
+# Optionnel sur le poste de compilation. Le décodeur de la calculatrice est inchangé.
+try:
+    _lib = ct.CDLL("libdeflate.so.0")
+    _lib.libdeflate_alloc_compressor.restype = ct.c_void_p
+    _lib.libdeflate_deflate_compress.restype = ct.c_size_t
+    _ctx = ct.c_void_p(_lib.libdeflate_alloc_compressor(12))
+except OSError:
+    _ctx = None
+
+def deflate(data, prefix=b""):
+    best = deflate_z(data,prefix)
+    if not _ctx:
+        return best
+    raw = bytes(data)
+    buf = ct.create_string_buffer(len(best))
+    n = _lib.libdeflate_deflate_compress(_ctx,raw,ct.c_size_t(len(raw)),buf,ct.c_size_t(len(best)))
+    if 0 < n < len(best):
+        best = buf.raw[:n]
+    d = zlib.decompressobj(-15,zdict=bytes(prefix))
+    assert d.decompress(best)==raw and d.eof
+    return best
 
 
 class Store:
@@ -114,6 +142,7 @@ class Store:
         self.palettes = []  # couleurs RGB565, par blocs de 16
         self.pal_blocks = {}  # palette -> premier bloc (les palettes identiques sont partagées)
         self.count = 0
+        self.shared = {}
 
     def palette(self, colors, share=True):
         pal = tuple(rgb565(c) for c in colors) + (0,) * (16 - len(colors))
@@ -148,6 +177,11 @@ class Store:
                 del self.pixels[ofs:]
                 self.pixels.extend(z)
                 packed = 1
+        key_data = (packed, bytes(self.pixels[ofs:]))
+        previous = self.shared.setdefault(key_data, ofs)
+        if previous != ofs:
+            del self.pixels[ofs:]
+            ofs = previous
         return dict(ofs=ofs, pal=block, w=w, h=h, x=x, bpp8=0, key=int(key), y=y, z=packed)
 
     def add_frame2(self, rows, first_rows, w, h, block, x, y):
@@ -168,7 +202,7 @@ class Store:
     def add_rgba(self, img, key, x=0, y=0, what=""):
         """img : RGBA ; key : couleur RGB transparente ou None. 4 bpp si au plus 15 couleurs, sinon 8."""
         w, h = img.size
-        data = list(img.getdata())
+        data = list(img.get_flattened_data() if hasattr(img, "get_flattened_data") else img.getdata())
         opaque = [p[3] >= 128 and (key is None or p[:3] != key) for p in data]
         pixels = [p[:3] for p, o in zip(data, opaque) if o]
         colors = sorted(set(pixels))
@@ -233,6 +267,34 @@ class Converter:
         self.defs.append(define)
 
     # ----------------------------------------------------------------------- Pokémon
+    def attack_frames(self):
+        # Keep only referenced poses. Reuse 4 bpp palettes and the in-game DEFLATE cache.
+        path = self.root.parent / "vendor/pokeemerald-expansion-master/graphics/battle_anims/sprites"
+        sheets = {"fire":4,"embers":4,"water_gun":1,"water_droplet":[4,5,6],"bubble":3,
+                  "lightning":3,"electricity":4,"ice_crystals_0":1,"ice_chunk":4,
+                  "shadow_ball":1,"energy_ball":1,"leaf":8,"thin_ring":1,"red_fist":1,
+                  "hit":5,"claw_slash":5,"rocks":6,"green_sparkle":4,"green_star":4,"protect":1, 'hydro_pump': 3, 'spinning_fire': 4, 'orbs': [2], 'hands_and_feet': 4, 'teeth_new': 1, 'sword': 1, 'tornado': 3, 'aura_sphere': 1, 'explosion': 4, 'flying_dirt': 1, 'petal': 4, 'music_notes': 5, 'z': 2, 'poison_bubble': 3, 'spore': 2, 'ghostly_spirit': 1, 'magenta_heart': 1, 'meteor': 1, 'moon': 1, 'sunlight': 1, 'rain_drops': [3, 6, 9], 'snowflakes': [2, 5], 'hail': 1, 'mist_cloud': 1, 'gust': 2, 'air_slash': 3, 'yellow_star': 1, 'bone': 1, 'spikes': 1, 'stealth_rock': 1, 'leech_seed': 3, 'monster_doll': 1, 'metal_ball': 1, 'metal_sound_waves': 2, 'dragon_pulse_ring': 1, 'speed_dust': 3, 'splash': 1, 'arrows': 3, 'power_gem': 1, 'toxic_spikes': 1, 'clapping': 3, 'flash_cannon_ball': 1, 'icicle_spear': 1, 'gray_smoke': 3,"mega_particles":3,"mega_symbol":1,"mega_stone":1,"tera_crystal":1,"tera_shatter":3,"tera_symbol":1,"z_move_symbol":1}
+        entries, ids = [], []
+        base, colors = len(self.store.pixels), len(self.store.palettes)
+        raw = packed = 0
+        for name, frames in sheets.items():
+            w,h,idx,pal = indexed(path/(name+".png"))
+            block = self.store.palette(pal[:16])
+            ids.append(f"SPR_{name.upper()} = {len(entries)}")
+            for n in range(frames) if isinstance(frames,int) else frames:
+                assert w<=64 and (n+1)*w<=h
+                rows,cw,ch,x,y = crop_indices(w,h,idx,0,n*w,w,(n+1)*w)
+                raw += w*w//2
+                # Offset relative to the centre of the original tile, biased by 32.
+                im = self.store.add_indexed(rows,cw,ch,block,32+x-w//2,32+y-w//2,pack=True)
+                entries.append(c_image(im))
+                packed += im['z']
+        self.decls.append("enum { "+", ".join(ids)+" };")
+        self.emit(f"extern const Image attack_art[{len(entries)}];",
+                  "const Image attack_art[] = {\n  "+",\n  ".join(entries)+"\n};")
+        print("Attack frames",len(entries),"deflated",packed,"raw",raw,"pixels",len(self.store.pixels)-base,
+              "palettes",2*(len(self.store.palettes)-colors),"indices",9*len(entries),flush=True)
+
     def pokemon(self, data_dir):
         roster = self.x.roster(data_dir)
         g = self.x.graphics()
@@ -253,7 +315,7 @@ class Converter:
                 w, h, idx, _ = indexed(paths[key])
                 # face : la 2e image de l'animation (anim_front.png, 64×128), en XOR de la 1re sur le
                 # même cadre (src/gfx/display.c gfx_image_xor) : ce qui ne bouge pas vaut 0 et se compresse
-                two = role == "front" and h >= 2 * FRAME
+                two = kind != "duel" and role == "front" and h >= 2 * FRAME
                 both = [a | b for a, b in zip(idx[:FRAME * w], idx[FRAME * w:2 * FRAME * w])] if two else idx
                 c = crop_indices(w, h if not two else FRAME, both, 0, 0, FRAME, min(h, FRAME))
                 if c is None:
@@ -275,6 +337,17 @@ class Converter:
             icons.append(c_image(self.store.add_indexed(rows, cw, ch, icon_pals[ip], dx, dy, pack=True)))
             tiles.append((f"{i} {fr}{' ' + kind if kind else ''}", shown,
                           preview_of(rows, jasc(self.gfx / "pokemon/icon_palettes" / f"pal{ip}.pal")), dx, dy))
+        giants=[]
+        for form in ['venusaur/gmax', 'blastoise/gmax', 'charizard/gmax', 'butterfree/gmax', 'pikachu/gmax', 'meowth/gmax', 'machamp/gmax', 'gengar/gmax', 'kingler/gmax', 'lapras/gmax', 'eevee/gmax', 'snorlax/gmax', 'garbodor/gmax', 'melmetal/gmax', 'rillaboom/gmax', 'cinderace/gmax', 'inteleon/gmax', 'corviknight/gmax', 'orbeetle/gmax', 'drednaw/gmax', 'coalossal/gmax', 'flapple/gmax', 'appletun/gmax', 'sandaconda/gmax', 'toxtricity/gmax', 'centiskorch/gmax', 'hatterene/gmax', 'grimmsnarl/gmax', 'alcremie/gmax', 'copperajah/gmax', 'duraludon/gmax', 'urshifu/single_strike_gmax', 'urshifu/rapid_strike_gmax',"terapagos/terastal","terapagos/stellar","ogerpon/teal_tera","ogerpon/wellspring_tera","ogerpon/hearthflame_tera","ogerpon/cornerstone_tera"]:
+            path=self.x.root.parent/"pokeemerald-expansion-master/graphics/pokemon"/form
+            block=self.store.palette(jasc(path/"normal.pal"),share=False)
+            self.store.palette(jasc(path/"shiny.pal"),share=False)
+            for role in ("front","back"):
+                w,h,idx,_=indexed(path/(role+".png"))
+                rows,cw,ch,x,y=crop_indices(w,h,idx,0,0,w,h)
+                giants.append(c_image(self.store.add_indexed(rows,cw,ch,block,x,y,pack=True)))
+        self.decls.append("extern const Image gmax_images[78];")
+        self.defs.append("const Image gmax_images[78]={"+",".join(giants)+"};")
         n = len(roster)
         self.decls.append(f"#define ROSTER_COUNT {n}\n"
                           "extern const Image pokemon_front[ROSTER_COUNT]; /* indice = indice d'espèce */\n"
@@ -371,6 +444,61 @@ class Converter:
         self.emit(f"extern const Image {name}[{count}];",
                   f"const Image {name}[{count}] = {{\n  " + ",\n  ".join(items) + ",\n};")
 
+    def item_art(self):
+        from gen_data import Gen
+        catalog = Gen(self.root.parent / "data", set(self.x.charmap()), {}, self.x).run(None)
+        icons = self.root.parent / "vendor/pokeemerald-expansion-master/graphics/items/icons"
+        palettes = icons.parent / "icon_palettes"
+        # L'extension associe chaque objet à deux symboles indépendants.
+        # Plusieurs objets partagent leur dessin ou leur palette, rarement les deux.
+        data = self.x.root / "src/data"
+        graphics = (data / "graphics/items.h").read_text("utf8")
+        files = dict(re.findall(r'(gItemIcon\w+)\[\].*?"graphics/items/\w+/(\w+)\.', graphics))
+        objects = (data / "items.h").read_text("utf8")
+        records = dict(re.findall(r'\[ITEM_(\w+)\]\s*=\s*\{(.*?)\n    \},', objects, re.S))
+        def art(name):
+            aliases=dict(max_soup="max_mushrooms",max_atk="power_bracer",max_def="power_belt",max_speed="power_anklet",max_spd="power_band",
+                         max_band="dynamax_band",tm_tera_blast="tm_case",zard_z="firium_z",tortank_z="waterium_z",
+                         flora_z="grassium_z",aura_z="fightinium_z",gen_z="ghostium_z",shark_z="groundium_z",ninja_z="darkinium_z",garde_z="fairium_z")
+            name=aliases.get(name,name)
+            if name=="max_mushrooms":
+                base=self.x.root.parent/"pokeemerald-expansion-master/graphics/items"
+                w,h,idx,_=indexed(base/"icons/max_mushrooms.png")
+                pal=jasc(base/"icon_palettes/max_mushrooms.pal")
+                rows,w,h,x,y=crop_indices(w,h,idx,0,0,w,h)
+                return c_image(self.store.add_indexed(rows,w,h,self.store.palette(pal),x,y,pack=True))
+            if name.endswith("_tera_shard") and name!="stellar_tera_shard":
+                stem,palette="tera_shard",name
+            elif name in navigation or name in aliases.values() or name.endswith("_z") and (icons/(name+".png")).exists():
+                stem=palette=name
+            else:
+                key = "HEAVY_DUTY_BOOTS" if name == "heavy_boots" else name.upper()
+                record = records.get(key, "")
+                links = dict(re.findall(r'\.(iconPic|iconPalette)\s*=\s*(\w+)', record))
+                try:
+                    stem = files[links["iconPic"]]
+                    palette = files[links["iconPalette"]]
+                except KeyError as exc:
+                    raise AssetError(f"Illustration incomplète pour {name}") from exc
+            w,h,idx,_ = indexed(icons / (stem+".png"))
+            pal = jasc(palettes / (palette+".pal"))
+            rows,w,h,x,y = crop_indices(w,h,idx,0,0,w,h)
+            return c_image(self.store.add_indexed(rows,w,h,self.store.palette(pal),x,y,pack=True))
+        menu=dict(zip("REORDER BAG TRAIN DEX TROPHY SETTINGS WALLET SHOP MEGA STATS MOVES NATURE ABILITY GIVE TAKE DISCARD TERA MAX Z".split(),
+                      "pokemon_box_link berry_pouch macho_brace poke_radar shiny_charm dowsing_machine coin_case amulet_coin key_stone power_bracer tm_case heart_scale ability_capsule poke_ball quick_claw soot_sack stellar_tera_shard dynamax_band normalium_z".split(),strict=True))
+        navigation=set(menu.values())|{"stellar_tera_shard"}
+        self.decls.append("enum { " + ", ".join("ART_"+name for name in menu) + ", ART_COUNT };")
+        from menu_icons import icons as nav_icons,COLORS
+        symbols=nav_icons()
+        pal=self.store.palette([tuple(bytes.fromhex(c)) for c in COLORS])
+        entries=[c_image(self.store.add_indexed(symbols[key],22,22,pal,0,0,pack=True))
+                 if key in {"SETTINGS","DISCARD","GIVE","TAKE","REORDER","TROPHY","SHOP","DEX","BAG","WALLET","TRAIN","STATS","MOVES","NATURE","ABILITY"}
+                 else art(stem) for key,stem in menu.items()]
+        for key,values in [("held_art",[art(name) if name else "{0}" for name in catalog.item_ids]),
+                           ("menu_art",entries)]:
+            self.emit(f"extern const Image {key}[{len(values)}];",
+                      f"const Image {key}[{len(values)}] = {{\n  " + ",\n  ".join(values) + ",\n};")
+
     def interface(self):
         bi = self.gfx / "battle_interface"
         # cadre de PV (celui de l'adversaire sert aux deux camps : pas de barre « EXP » sans niveaux)
@@ -399,7 +527,7 @@ class Converter:
         self.decls.append("#define HPBAR_FILL_W 48")
 
         self.cells("ball_icon", bi / "ball_display.png", 8, 8, 4, horizontal=True)  # en forme, vide, K.O., statut
-        self.cells("mega_icon", bi / "mega_indicator.png", 8, 8, 1)
+        self.item_art()
         self.cells("category_icon", self.gfx / "interface/category_icons.png", 16, 16, 3)  # physique, spéciale, statut
 
         # fenêtre standard d'Émeraude (9-slice, coins de 8)
@@ -514,6 +642,7 @@ def main(argv):
     for e in m["backdrops"]:
         cv.backdrops(e)
 
+    cv.attack_frames()
     head = "/* Généré par tools/convert_assets.py : ne pas modifier. */\n"
     (out / "assets.h").write_text(head + "#ifndef ASSETS_H\n#define ASSETS_H\n#include \"gfx/image.h\"\n\n" +
                                   "\n".join(cv.decls) + "\n\n#endif\n", encoding="utf-8")

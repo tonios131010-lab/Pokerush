@@ -8,6 +8,8 @@
 
 /* Joue le combat n° number, déjà préparé par battle_start() avec l'équipe du dresseur t, jusqu'au
  * bout. Renvoie BATTLE_WON ou BATTLE_LOST, ou BATTLE_ONGOING si le joueur a quitté (Maison). */
+void fight_local_mode(bool enabled);
+void pass_device(int side, bool *quit);
 uint8_t fight_run(Battle *b, const Trainer *t, uint16_t number);
 
 /* Ce qui s'est passé pendant le dernier combat (pour les succès). */

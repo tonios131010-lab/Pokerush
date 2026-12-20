@@ -9,14 +9,38 @@
 #include "game/pokemon.h"
 #include "gfx/display.h"
 
-/* Couleurs du texte, relevées dans Émeraude. */
-#define INK_DARK RGB565(72, 72, 72) /* fenêtres claires */
-#define INK_DARK_SHADOW RGB565(208, 208, 200)
-#define INK_LIGHT RGB565(248, 248, 248) /* boîte de dialogue, bandeaux */
-#define INK_LIGHT_SHADOW RGB565(96, 96, 112)
-#define INK_BLUE RGB565(48, 80, 200)
-#define INK_RED RGB565(216, 48, 32)
-#define INK_GREEN RGB565(32, 152, 64)
+/* Palette commune. Les lettres restent contrastées sur les deux variantes de dialogue. */
+#define INK_DARK RGB565(24, 44, 68)
+#define INK_DARK_SHADOW RGB565(204, 220, 220)
+#define INK_LIGHT RGB565(255, 255, 248)
+#define INK_LIGHT_SHADOW RGB565(8, 24, 48)
+#define INK_BLUE RGB565(16, 84, 168)
+#define INK_RED RGB565(188, 44, 48)
+#define INK_GREEN RGB565(8, 116, 88)
+#define UI_NAVY RGB565(16, 36, 64)
+#define UI_OCEAN RGB565(24, 64, 96)
+#define UI_TEAL RGB565(8, 128, 136)
+#define UI_AQUA RGB565(80, 224, 192)
+#define UI_GOLD RGB565(255, 200, 56)
+#define UI_ORANGE RGB565(240, 104, 32)
+#define UI_CREAM RGB565(255, 244, 192)
+#define UI_PAPER RGB565(248, 252, 240)
+#define UI_TINT RGB565(224, 240, 232)
+#define UI_MUTED RGB565(72, 100, 120)
+#define UI_LINE RGB565(144, 180, 184)
+
+/* Les images sont centrées sur le pixel de l'écran correspondant à (cx, cy). */
+void ui_icon_at(uint16_t species, int cx, int cy);
+void ui_portrait(uint16_t species, bool shiny, bool back, bool second, int cx, int cy);
+void ui_mega(int x, int y);
+void ui_cut(int x, int y, int w, int h, int r, uint16_t color);
+void ui_panel(int x, int y, int w, int h, uint16_t color, uint16_t edge);
+void ui_focus(int x, int y, int w, int h);
+void ui_pointer(int x, int cy, uint16_t color);
+void ui_oval(int cx, int cy, int rx, int ry, uint16_t color);
+void ui_meter(int x, int y, int w, int value, int max);
+int ui_fit(const Font *font, int x, int y, int width, const char *s, uint16_t fg, uint16_t shadow);
+int ui_center(const Font *font, int x, int y, int width, const char *s, uint16_t fg, uint16_t shadow);
 
 #define BADGE_H 10
 /* Badge de type (couleur du type, nom court) ; renvoie sa largeur. */

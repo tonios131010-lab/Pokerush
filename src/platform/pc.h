@@ -28,7 +28,7 @@ enum {
 
 enum { SFX_CURSOR, SFX_SELECT, SFX_BACK, SFX_HIT, SFX_HIT_SUPER, SFX_HIT_WEAK, SFX_MEGA, SFX_SHINY, SFX_COUNT };
 
-/* L'écran logique (display.c) est prêt sur le rectangle donné : true si le PC l'affiche lui-même
+/* Bande physique contiguë de w × h pixels à recopier en (x, y) : true si le PC l'affiche lui-même
  * (fenêtre), false pour l'envoyer comme sur la calculatrice. */
 bool pc_present(const uint16_t *fb, int x, int y, int w, int h);
 void pc_music(int song); /* MUSIC_* ; la même musique continue sans recommencer */

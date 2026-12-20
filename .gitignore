@@ -2,3 +2,6 @@ build/
 __pycache__/
 # downloaded separately (see README, "Building from source")
 pokeemerald-expansion-master/
+
+vendor/
+.venv/

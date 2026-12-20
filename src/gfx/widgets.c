@@ -20,14 +20,70 @@ static uint16_t darker(uint16_t c) {
   return (uint16_t)((r * 5 / 8) << 11 | (g * 5 / 8) << 5 | (b * 5 / 8));
 }
 
-/* Pastille arrondie de couleur c avec un texte blanc. */
+/* Coins en escalier, sans alpha ni espace autour du rectangle. */
+void ui_mega(int x, int y) {
+  static const uint8_t rows[] = {17, 27, 21, 17, 17};
+  ui_cut(x, y, 9, 9, 2, RGB565(91, 37, 148));
+  for (int i = 0; i < 5; i++)
+    for (int j = 0; j < 5; j++)
+      if (rows[i] & (1 << j)) gfx_fill(x + 2 + j, y + 2 + i, 1, 1, 0xffff);
+}
+
+void ui_cut(int x, int y, int w, int h, int r, uint16_t color) {
+  if (w <= 0 || h <= 0) return;
+  if (2 * r >= h || 2 * r >= w) r = 0;
+  gfx_fill(x, y + r, w, h - 2 * r, color);
+  for (int i = 0; i < r; ++i) {
+    gfx_fill(x + r - i, y + i, w - 2 * (r - i), 1, color);
+    gfx_fill(x + r - i, y + h - i - 1, w - 2 * (r - i), 1, color);
+  }
+}
+
+void ui_panel(int x, int y, int w, int h, uint16_t color, uint16_t edge) {
+  ui_cut(x, y, w, h, 3, edge);
+  ui_cut(x + 1, y + 1, w - 2, h - 2, 2, color);
+  gfx_fill(x + 3, y + h - 2, w - 6, 1, darker(color));
+}
+
+void ui_focus(int x, int y, int w, int h) {
+  ui_cut(x, y, w, h, 2, UI_ORANGE);
+  ui_cut(x + 1, y + 1, w - 2, h - 2, 1, UI_GOLD);
+  ui_cut(x + 3, y + 1, w - 4, h - 3, 1, UI_CREAM);
+}
+
+void ui_pointer(int x, int cy, uint16_t color) {
+  for (int i = 0; i < 4; i++) gfx_fill(x + i, cy - 3 + i, 1, 7 - 2 * i, color);
+}
+
+void ui_oval(int cx, int cy, int rx, int ry, uint16_t color) {
+  int k = rx;
+  for (int j = 0; j <= ry; j++) {
+    while (k && k * k * ry * ry + j * j * rx * rx > rx * rx * ry * ry) k--;
+    gfx_fill(cx - k, cy + j, 2 * k + 1, 1, color);
+    if (j) gfx_fill(cx - k, cy - j, 2 * k + 1, 1, color);
+  }
+}
+
+void ui_meter(int x, int y, int w, int value, int max) {
+  uint16_t color = value * 2 > max ? RGB565(24, 208, 128) : value * 5 > max ? UI_GOLD : RGB565(248, 72, 72);
+  ui_cut(x, y, w, 5, 1, UI_NAVY);
+  int fill = max > 0 ? (w - 2) * value / max : 0;
+  if (value && !fill) fill = 1;
+  if (fill > w - 2) fill = w - 2;
+  gfx_fill(x + 1, y + 1, w - 2, 3, RGB565(64, 76, 96));
+  gfx_fill(x + 1, y + 1, fill, 3, color);
+  gfx_fill_px(3 * (x + 1) / 2, 3 * (y + 1) / 2, 3 * fill / 2, 1, ui_pale(color));
+}
+
 static int pill(int x, int y, const char *label, uint16_t c) {
   int w = text_width(&font_small, label) + 5;
   uint16_t edge = darker(c);
-  gfx_fill(x + 1, y, w - 2, BADGE_H, edge);
-  gfx_fill(x, y + 1, w, BADGE_H - 2, edge);
-  gfx_fill(x + 1, y + 1, w - 2, BADGE_H - 2, c);
-  gfx_text(&font_small, x + 3, y - 3, label, INK_LIGHT, edge);
+  int lum = 6 * (c >> 11) + 6 * ((c >> 5) & 63) + 2 * (c & 31);
+  bool light = lum >= 274;
+  c = light ? ui_pale(c) : darker(c);
+  ui_cut(x, y, w, BADGE_H, 1, edge);
+  ui_cut(x + 1, y + 1, w - 2, BADGE_H - 2, 1, c);
+  gfx_text(&font_small, x + 3, y - 3, label, light ? UI_NAVY : INK_LIGHT, light ? c : darker(c));
   return w;
 }
 
@@ -119,12 +175,23 @@ void ui_pokemon_frame2(uint16_t species, bool shiny, int x, int y) {
   gfx_image_frame2(im, &pokemon_front2[species], x + im->x, y + im->y, &image_palettes[(im->pal + (shiny ? 1 : 0)) * 16]);
 }
 
-void ui_icon(uint16_t species, int x, int y) {
-  const Image *im = &pokemon_icon[species];
-  gfx_image(im, x + im->x, y + im->y);
+void ui_icon_at(uint16_t species, int cx, int cy) { gfx_stamp(&pokemon_icon[species], NULL, NULL, cx, cy, -1); }
+
+void ui_icon(uint16_t species, int x, int y) { ui_icon_at(species, x + 16, y + 17); }
+
+void ui_portrait(uint16_t species, bool shiny, bool back, bool second, int cx, int cy) {
+  const Image *im = back ? &pokemon_back[species] : &pokemon_front[species];
+  gfx_stamp(im, second && !back ? &pokemon_front2[species] : NULL,
+            &image_palettes[(im->pal + (shiny ? 1 : 0)) * 16], cx, cy, -1);
 }
 
-void ui_window(int x, int y, int w, int h) { gfx_nine(&nine_window, x, y, w, h); }
+void ui_window(int x, int y, int w, int h) {
+  ui_cut(x,y,w,h,4,UI_NAVY);
+  ui_cut(x+1,y+1,w-2,h-2,3,UI_OCEAN);
+  ui_cut(x+2,y+2,w-4,h-4,2,0xaef7);
+  ui_cut(x+3,y+3,w-6,h-6,1,UI_PAPER);
+  gfx_fill(x+5,y+2,w-10,1,INK_LIGHT);
+}
 
 uint8_t ui_theme, ui_bubble;
 const char *const theme_names_fr[THEME_COUNT] = {"CLASSIQUE", "OCÉAN", "BRAISE", "FORÊT", "NUIT",
@@ -149,28 +216,23 @@ void ui_dialog(int x, int y, int w, int h, uint16_t *ink, uint16_t *shadow) {
     *ink = INK_DARK, *shadow = INK_DARK_SHADOW;
   } else {
     gfx_nine(&nine_msgbox, x, y, w, h);
-    *ink = RGB565(248, 248, 248), *shadow = RGB565(104, 104, 120);
+    ui_cut(x + 5, y + 5, w - 10, h - 10, 2, RGB565(32, 88, 96));
+    *ink = INK_LIGHT, *shadow = INK_LIGHT_SHADOW;
   }
 }
 
 void ui_background(int hue) {
   static const uint16_t tones[4][2] = {
-      {RGB565(160, 208, 200), RGB565(144, 192, 184)}, /* vert d'eau */
-      {RGB565(176, 192, 232), RGB565(160, 176, 216)}, /* bleu */
-      {RGB565(232, 192, 160), RGB565(216, 176, 144)}, /* orangé */
-      {RGB565(208, 184, 224), RGB565(192, 168, 208)}, /* mauve */
+      {RGB565(60, 184, 176), RGB565(80, 196, 184)}, {RGB565(176, 192, 232), RGB565(160, 176, 216)},
+      {RGB565(240, 156, 80), RGB565(248, 172, 88)}, {RGB565(136, 128, 200), RGB565(152, 144, 212)},
   };
-  const uint16_t *t = ui_theme ? theme_tones[ui_theme] : tones[hue & 3];
-  for (int y = 0; y < SCREEN_H; y++)
-    for (int x0 = -((y / 2) % 16); x0 < SCREEN_W; x0 += 16) {
-      gfx_fill(x0, y, 8, 1, t[0]);
-      gfx_fill(x0 + 8, y, 8, 1, t[1]);
+  const uint16_t *t = ui_theme && ui_theme < THEME_COUNT ? theme_tones[ui_theme] : tones[hue & 3];
+  gfx_fill(0, 0, SCREEN_W, SCREEN_H, t[0]);
+  for (int y = 0; y < SCREEN_H; y += 2)
+    for (int x = -((y / 2) % 28); x < SCREEN_W; x += 28) {
+      gfx_fill(x, y, 11, 2, t[1]);
+      gfx_fill(x + 13, y, 2, 2, t[1]);
     }
-}
-
-static uint16_t lighter(uint16_t c) {
-  unsigned r = (c >> 11) & 31, g = (c >> 5) & 63, b = c & 31;
-  return (uint16_t)((r + (31 - r) / 3) << 11 | (g + (63 - g) / 3) << 5 | (b + (31 - b) / 3));
 }
 
 /* Petite Poké Ball de 9×9 (décor des bandeaux). */
@@ -186,21 +248,44 @@ void ui_ball(int x, int y) {
 }
 
 void ui_title(const char *title) {
-  uint16_t c = theme_tones[ui_theme][2];
+  uint16_t c = ui_theme && ui_theme < THEME_COUNT ? theme_tones[ui_theme][2] : RGB565(12, 72, 88);
   gfx_fill(0, 0, SCREEN_W, 16, c);
-  gfx_fill(0, 0, SCREEN_W, 1, lighter(c));
-  gfx_fill(0, 15, SCREEN_W, 1, darker(c));
-  gfx_fill(0, 16, SCREEN_W, 1, RGB565(232, 184, 64)); /* liseré doré */
-  gfx_fill(0, 17, SCREEN_W, 1, RGB565(40, 40, 64));
-  ui_ball(4, 4);
-  gfx_text(&font_normal, 17, 0, title, INK_LIGHT, RGB565(40, 40, 64)); /* (les accents des majuscules : lignes 0 à 2) */
+  gfx_fill(0, 15, SCREEN_W, 1, UI_GOLD);
+  gfx_fill(0, 16, SCREEN_W, 1, UI_NAVY);
+  for(int j=0;j<4;j++)gfx_fill(0,j*4,16,4,j%2?UI_TEAL:UI_OCEAN);
+  ui_ball(4, 3);
+  ui_fit(&font_normal, 20, 0, SCREEN_W - 23, title, INK_LIGHT, INK_LIGHT_SHADOW);
 }
 
 void ui_footer(const char *help) {
   int y = SCREEN_H - FOOTER_H;
-  gfx_fill(0, y, SCREEN_W, FOOTER_H, RGB565(48, 52, 72));
-  gfx_fill(0, y, SCREEN_W, 1, RGB565(232, 184, 64));
-  gfx_text(&font_small, (SCREEN_W - text_width(&font_small, help)) / 2, y - 2, help, INK_LIGHT, RGB565(24, 24, 40));
+  gfx_fill(0, y, SCREEN_W, FOOTER_H, UI_NAVY);
+  gfx_fill(0, y, SCREEN_W, 1, UI_AQUA);
+  ui_center(&font_small, 2, y - 2, SCREEN_W - 4, help, INK_LIGHT, INK_LIGHT_SHADOW);
+}
+
+/* Découpe par caractère UTF-8 ou touche entière, jamais au milieu d'un accent ou de {OK}. */
+static int shorten(const Font *f, int x, int y, int width, const char *s, uint16_t fg, uint16_t shade) {
+  const char *p = s;
+  int w = text_width(f, "…"), n = 0;
+  while (*p && *p != '\n') {
+    w += text_advance(f, &p);
+    if (w > width) break;
+    n++;
+  }
+  int end = gfx_text_n(f, x, y, s, n, fg, shade);
+  return gfx_text(f, end, y, "…", fg, shade);
+}
+
+int ui_fit(const Font *f, int x, int y, int width, const char *s, uint16_t fg, uint16_t shadow) {
+  if (text_width(f, s) > width) return shorten(f, x, y, width, s, fg, shadow);
+  return gfx_text(f, x, y, s, fg, shadow);
+}
+
+int ui_center(const Font *f, int x, int y, int width, const char *s, uint16_t fg, uint16_t shadow) {
+  int w = text_width(f, s);
+  if (w > width) return shorten(f, x, y, width, s, fg, shadow);
+  return gfx_text(f, x + (width - w) / 2, y, s, fg, shadow);
 }
 
 int ui_wrap(const Font *f, int x, int y, int width, const char *s, uint16_t fg, uint16_t shadow) {
@@ -218,31 +303,26 @@ int ui_wrap_count(const Font *f, int width, const char *s) { return wrap(f, 0, 0
 
 static int wrap(const Font *f, int x, int y, int width, int step, int max, const char *s, uint16_t fg, uint16_t shadow,
                 bool draw) {
-  char line[64];
   int lines = 0;
-  while (*s) {
-    /* le plus long début de s (coupé à une espace) qui tient dans la largeur */
-    int n = 0, cut = 0;
-    while (s[n] && s[n] != '\n' && n < (int)sizeof line - 1) {
-      memcpy(line, s, (size_t)n + 1);
-      line[n + 1] = 0;
-      if (text_width(f, line) > width) break;
+  while (*s && lines < max) {
+    const char *p = s, *next = s;
+    int w = 0, n = 0, cut = 0;
+    while (*p && *p != '\n') {
+      const char *start = p;
+      w += text_advance(f, &p);
+      if (w > width && n) {
+        if (!cut) cut = n, next = start;
+        break;
+      }
       n++;
-      if (s[n] == ' ' || s[n] == 0 || s[n] == '\n') cut = n;
+      if (*p == ' ' || !*p || *p == '\n') cut = n, next = p;
     }
-    if (!cut) cut = n ? n : 1;
-    memcpy(line, s, (size_t)cut);
-    line[cut] = 0;
-    if (lines == max - 1 && s[cut] && strlen(line) + 3 < sizeof line) { /* plus de place : « … » */
-      while (cut > 0 && text_width(f, line) + text_width(f, "…") > width) line[--cut] = 0;
-      strcat(line, "…");
-      if (draw) gfx_text(f, x, y + lines * step, line, fg, shadow);
-      return lines + 1;
-    }
-    if (draw) gfx_text(f, x, y + lines * step, line, fg, shadow);
+    while (*next == ' ') next++;
+    if (*next == '\n') next++;
+    if (draw && lines == max - 1 && *next) shorten(f, x, y + lines * step, width, s, fg, shadow);
+    else if (draw) gfx_text_n(f, x, y + lines * step, s, cut, fg, shadow);
     lines++;
-    s += cut;
-    while (*s == ' ' || *s == '\n') s++;
+    s = next;
   }
   return lines;
 }

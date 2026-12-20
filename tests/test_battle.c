@@ -1,5 +1,5 @@
 /* Tests du moteur de combat (make test) : dégâts calculés à la main, scénarios précis (priorité,
- * statuts, talents, Méga-Évolution, pièges, Distorsion, relais, Résonance), et des milliers de
+ * statuts, talents, Méga-Évolution, pièges, Distorsion, relais), et des milliers de
  * combats aléatoires complets qui doivent tous se terminer sans incohérence. */
 #include <stdio.h>
 #include <string.h>
@@ -60,8 +60,10 @@ static void test_damage(void) {
   CHECK(battle_estimate(&b, SIDE_PLAYER, MOVE_FLAMETHROWER, 85, &eff) == 110);
   CHECK(said("Le DRESSEUR veut") && said("envoie\nFLORIZARRE ennemi") && said("Vas-y ! DRACAUFEU !"));
 
-  Team bird = team1(mk(SPECIES_ZAPDOS, MOVE_THUNDERBOLT, 0, 0, 0, 0));
+  /* Même Vitesse que Dracaufeu : une attaque neutre laisse observer les deux ordres. */
+  Team bird = team1(mk(SPECIES_ZAPDOS, MOVE_CALM_MIND, 0, 0, 0, 0));
   start(&me, &bird, 1);
+  battle_active(&b,0)->stat[STAT_SPE]++; /* élimine le hasard du speed tie pour tester immunité */
   CHECK(battle_estimate(&b, SIDE_PLAYER, MOVE_EARTHQUAKE, 100, &eff) == 0 && eff == 0);
   battle_turn(&b, use(1), use(0));
   CHECK(said("Ça n'affecte pas"));
@@ -198,31 +200,6 @@ static void test_hazards_and_pivot(void) {
   CHECK(b.side[SIDE_PLAYER].active[0] == 1 && said("reviens") && battle_active(&b, SIDE_FOE)->hp < battle_active(&b, SIDE_FOE)->max_hp);
 }
 
-static void test_resonance(void) {
-  Team water, plain;
-  memset(&water, 0, sizeof water);
-  uint8_t sp[4] = {SPECIES_BLASTOISE, SPECIES_GYARADOS, SPECIES_VAPOREON, SPECIES_CHARIZARD};
-  for (int i = 0; i < 4; i++) water.mon[i] = mk(sp[i], MOVE_SURF, 0, 0, 0, 0);
-  water.count = 4;
-  uint8_t lv[NUM_TYPES];
-  resonance_levels(&water, lv);
-  CHECK(lv[TYPE_WATER] == 1 && lv[TYPE_FIRE] == 0 && lv[TYPE_FLYING] == 0);
-  water.mon[3] = mk(SPECIES_SWAMPERT, MOVE_SURF, 0, 0, 0, 0);
-  resonance_levels(&water, lv);
-  CHECK(lv[TYPE_WATER] == 2);
-  (void)plain;
-  /* Résonance Eau : soin à chaque tour */
-  for (int i = 0; i < 4; i++) pokemon_set_move(&water.mon[i], 0, MOVE_CALM_MIND);
-  Team target = team1(mk(SPECIES_SNORLAX, MOVE_AMNESIA, 0, 0, 0, 0));
-  start(&water, &target, 23);
-  CHECK(said("EAU II : SOURCE"));
-  Fighter *f = battle_active(&b, SIDE_PLAYER);
-  f->hp = (uint16_t)(f->max_hp / 2);
-  uint16_t before = f->hp;
-  battle_turn(&b, use(0), use(0));
-  CHECK(said("RÉSONANCE EAU") && f->hp == before + f->max_hp / 32 * 2);
-}
-
 static void test_terrain_and_new(void) {
   /* Créa-Élec à l'entrée : Champ Électrifié, attaques Électrik +30 %, pas de sommeil au sol */
   Team koko = team1(mk(SPECIES_TAPU_KOKO, MOVE_THUNDERBOLT, 0, 0, 0, 0));
@@ -241,15 +218,6 @@ static void test_terrain_and_new(void) {
   battle_turn(&b, use(0), use(0));
   battle_turn(&b, use(0), use(0));
   CHECK(said("paresse") && b.side[SIDE_PLAYER].v[0].stage[STAGE_ATK] == 1);
-  /* Écho-Prisme : le porteur compte double pour les Résonances */
-  Team t;
-  memset(&t, 0, sizeof t);
-  t.mon[0] = mk(SPECIES_BLASTOISE, MOVE_SURF, 0, 0, 0, ITEM_RESONANCE_PRISM);
-  t.mon[1] = mk(SPECIES_VAPOREON, MOVE_SURF, 0, 0, 0, 0);
-  t.count = 2;
-  uint8_t lv[NUM_TYPES];
-  resonance_levels(&t, lv);
-  CHECK(lv[TYPE_WATER] == 1);
   /* légendaire sauvage : pas de dresseur dans les messages */
   battle_start(&b, &koko, &target, NULL, 35, false, false);
   CHECK(said("géant") && !said("veut") && b.raid && battle_active(&b, SIDE_FOE)->max_hp > 400);
@@ -268,7 +236,7 @@ static Team random_team(void) {
     p->species = (uint16_t)rng_below(&fuzz_rng, NUM_BASE_SPECIES);
     p->nature = (uint8_t)rng_below(&fuzz_rng, NUM_NATURES);
     p->ability = (uint8_t)rng_below(&fuzz_rng, 2);
-    p->item = (uint8_t)rng_below(&fuzz_rng, NUM_ITEMS);
+    p->item = (uint16_t)rng_below(&fuzz_rng, NUM_ITEMS);
     const SpeciesInfo *s = &species_info[p->species];
     for (uint8_t k = 0; k < MOVES_MAX; k++) pokemon_set_move(p, k, species_learnset(s, (uint8_t)rng_below(&fuzz_rng, s->learn_cnt)));
   }
@@ -478,6 +446,28 @@ static void test_fuzz_doubles(int battles) {
 }
 
 int main(void) {
+  Team fish = team1(mk(SPECIES_WISHIWASHI_SOLO, MOVE_PROTECT, 0, 0, 0, 0));
+  start(&fish, &fish, 42);
+  Fighter *f = battle_active(&b, 0);
+  CHECK(f->stat[STAT_ATK] == 145);
+  f->hp = f->max_hp / 4;
+  battle_turn(&b, use(0), use(0));
+  CHECK(f->stat[STAT_ATK] == 25);
+  f->hp++;
+  battle_turn(&b, use(0), use(0));
+  CHECK(f->stat[STAT_ATK] == 145);
+  Team bomb=team1(mk(SPECIES_CHARIZARD,MOVE_EXPLOSION,0,0,0,0));
+  Team target=team1(mk(SPECIES_VENUSAUR,MOVE_GIGA_DRAIN,0,0,0,0));
+  start(&bomb,&target,42);
+  battle_active(&b,1)->hp=1;
+  battle_turn(&b,use(0),use(0));
+  CHECK(b.result && battle_draw(&b));
+  target.mon[1]=target.mon[0];
+  target.count=2;
+  start(&bomb,&target,42);
+  battle_active(&b,1)->hp=1;
+  battle_turn(&b,use(0),use(0));
+  CHECK(b.result==BATTLE_LOST && !battle_draw(&b));
   test_damage();
   test_priority_and_protect();
   test_trick_room();
@@ -485,7 +475,6 @@ int main(void) {
   test_abilities_items();
   test_mega();
   test_hazards_and_pivot();
-  test_resonance();
   test_terrain_and_new();
   test_forms();
   test_doubles();

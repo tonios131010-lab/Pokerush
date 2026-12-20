@@ -9,7 +9,7 @@
 
 enum {
   ACH_FIRST_WIN, ACH_MEGA_KO, ACH_MEGA, ACH_BOSS, ACH_B50, ACH_CHAMPION, ACH_SHINY, ACH_RAID,
-  ACH_RESONANCE3, ACH_DEX100, ACH_NUZLOCKE, ACH_HARD, ACH_B150, ACH_CRITS, ACH_DAMAGE, ACH_FULL_TEAM, ACH_CLAUDE,
+  ACH_POWER3, ACH_DEX100, ACH_NUZLOCKE, ACH_HARD, ACH_B150, ACH_CRITS, ACH_DAMAGE, ACH_FULL_TEAM, ACH_CLAUDE,
   ACH_COUNT
 };
 
@@ -18,6 +18,8 @@ enum {
 enum { CHECKPOINT_10, CHECKPOINT_EACH, CHECKPOINT_NEVER, CHECKPOINT_COUNT };
 
 /* Débloque un succès (une seule fois) et annonce sa récompense. */
+extern bool boss_recap;
+extern int recap_items[2];
 void achieve(int id, bool *quit);
 void screen_achievements(bool *quit);
 void screen_settings(bool *quit);

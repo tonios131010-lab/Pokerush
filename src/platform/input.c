@@ -8,11 +8,20 @@
 #define REPEAT_EVERY 5
 
 static uint16_t held;
+static bool title_requested, toolbox_down, prompting;
+static bool (*ask_title)(void);
+void input_title_prompt(bool (*ask)(void)){ask_title=ask;}
+bool input_take_title(void) {
+  bool pending=title_requested;
+  title_requested=false;
+  return pending;
+}
 
 uint16_t input_poll(void) {
   eadk_keyboard_state_t s = eadk_keyboard_scan();
   bool exe = eadk_keyboard_key_down(s, eadk_key_exe);
   uint16_t now = (uint16_t)(eadk_keyboard_key_down(s, eadk_key_left) * KEY_LEFT |
+                            eadk_keyboard_key_down(s, eadk_key_xnt)*KEY_HELP | eadk_keyboard_key_down(s, eadk_key_var) * KEY_SPEED |
                             eadk_keyboard_key_down(s, eadk_key_up) * KEY_UP |
                             eadk_keyboard_key_down(s, eadk_key_down) * KEY_DOWN |
                             eadk_keyboard_key_down(s, eadk_key_right) * KEY_RIGHT |
@@ -31,9 +40,19 @@ uint16_t input_poll(void) {
   } else {
     hold_frames = 0;
   }
+  /* Même chemin de sortie que Maison, puis retour au titre sans fermer l’application. */
+  bool toolbox=eadk_keyboard_key_down(s,eadk_key_toolbox);
+  bool request=primed && toolbox && !toolbox_down && !prompting;
+  toolbox_down=toolbox;
   primed = true;
   held = now;
-  return pressed;
+  if(request && ask_title){
+    prompting=true;
+    title_requested=ask_title();
+    prompting=false;
+    pressed=0;
+  }
+  return title_requested ? KEY_HOME : pressed;
 }
 
 uint16_t input_wait_frame(void) {

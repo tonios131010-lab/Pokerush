@@ -20,11 +20,14 @@
 #endif
 
 /* Largeurs des identifiants : elles fixent la taille des structures et le format de la sauvegarde. */
-#define SPECIES_BITS 10 /* 1024 entrées au plus : les espèces, puis leurs formes Méga */
-#define MOVE_BITS 9    /* 512 attaques au plus ; 0 = emplacement vide */
-#define ITEM_BITS 8    /* 256 objets au plus (méga-gemmes comprises) ; 0 = aucun */
+#define SPECIES_BITS 11 /* 2048 entrées au plus : les espèces, puis leurs formes Méga */
+#define MOVE_BITS 10
+#define MOVE_RADIX 704u /* Pair of IDs fits in 19 bits. Zero is an empty slot. */
+#define ITEM_BITS 9    /* 512 objets au plus (méga-gemmes comprises) ; 0 = aucun */
 #define ABILITY_BITS 9 /* 512 talents au plus ; 0 = aucun */
 
+#define PR_STR_IMPL(x) #x
+#define PR_STR(x) PR_STR_IMPL(x)
 #define TEAM_MAX 6
 #define MOVES_MAX 4
 #define BAG_MAX 8
@@ -113,16 +116,13 @@ _Static_assert(sizeof(SpeciesInfo) == 20, "SpeciesInfo : 20 octets");
 extern const SpeciesInfo species_info[];
 /* Noms en majuscules et en UTF-8 : un caractère accentué prend 2 octets. */
 #define NAME_BYTES 16
-extern const char species_names_fr[][NAME_BYTES], species_names_en[][NAME_BYTES]; /* 12 caractères au plus */
-#define species_names L(species_names_fr, species_names_en)
-/* Les attaques que chaque espèce peut apprendre, sur 9 bits chacune (MOVE_BITS), à la suite. */
+const char *species_label(unsigned i,unsigned en);
+static inline const char *species_name(unsigned i) {return species_label(i,lang!=0);}
+/* Les attaques que chaque espèce peut apprendre, par écarts de rang, alignées par espèce. */
+extern const uint16_t weights[]; /* hectogrammes */
 extern const uint8_t learnset_bits[];
 
-static inline uint16_t species_learnset(const SpeciesInfo *s, uint8_t i) {
-  uint32_t b = (uint32_t)(s->learn_ofs + i) * MOVE_BITS;
-  uint32_t w = learnset_bits[b >> 3] | (uint32_t)learnset_bits[(b >> 3) + 1] << 8;
-  return (uint16_t)((w >> (b & 7)) & ((1u << MOVE_BITS) - 1));
-}
+uint16_t species_learnset(const SpeciesInfo *s, uint8_t i);
 
 /* ------------------------------------------------------------------------- */
 /* Attaque : 7 octets. Puissance 0 = attaque de statut, 1 = dégâts calculés par l'effet. */
@@ -152,8 +152,8 @@ _Static_assert(sizeof(MoveInfo) == 7, "MoveInfo : 7 octets");
 
 extern const MoveInfo move_info[];
 #define LABEL_BYTES 20
-extern const char move_names_fr[][LABEL_BYTES], move_names_en[][LABEL_BYTES]; /* 15 (16 en anglais) au plus */
-#define move_names L(move_names_fr, move_names_en)
+const char *move_label(unsigned i,unsigned en);
+static inline const char *move_name(unsigned i) {return move_label(i,lang!=0);}
 
 static inline int8_t move_priority(const MoveInfo *m) { return (int8_t)(m->priority - 8); }
 static inline bool move_is_status(const MoveInfo *m) { return m->power == 0; }
@@ -187,41 +187,43 @@ extern const char type_names_fr[NUM_TYPES][LABEL_BYTES], type_names_en[NUM_TYPES
 #define type_names L(type_names_fr, type_names_en)
 
 /* ------------------------------------------------------------------------- */
-/* Pokémon du joueur ou d'un dresseur : 8 octets. Pas de PV ni de PP ici : ils vivent dans l'état
+/* Pokémon du joueur ou d'un dresseur : 13 octets. Pas de PV ni de PP ici : ils vivent dans l'état
  * du combat, et l'équipe est soignée entre deux combats. */
 
 typedef struct PACKED {
-  uint32_t species : 10; /* indice dans species_info (jamais une forme Méga) */
-  uint32_t move0 : 9;
-  uint32_t move1 : 9;
-  uint32_t ability : 1; /* 0 = ability0, 1 = ability1 */
+  uint32_t species : 11; /* indice dans species_info (jamais une forme Méga) */
+  uint32_t pair0 : 18;
+  uint32_t ability : 1;
   uint32_t shiny : 1;
-  uint32_t : 2;          /* réservé */
-
-  uint32_t move2 : 9;
-  uint32_t move3 : 9;
-  uint32_t item : 8; /* objet tenu */
+  uint32_t high0 : 1;
+  uint32_t pair1 : 18;
+  uint32_t item : 9;
   uint32_t nature : 5;
-  uint32_t : 1;
+  uint32_t high1 : 1;
+  uint32_t training : 31; /* six chiffres en base 33, budget commun de 66 */
+  uint8_t gmax:1, tera_choice:5, g_pause:1, starter_g:1; /* 0 = type principal, sinon type + 1 */
 } Pokemon;
-_Static_assert(sizeof(Pokemon) == 8, "Pokemon : 8 octets");
+_Static_assert(sizeof(Pokemon)==13, "Pokemon : 13 octets");
+_Static_assert(MOVE_RADIX*MOVE_RADIX <= (1u<<19), "move pair overflow");
 
-static inline uint16_t pokemon_move(const Pokemon *p, uint8_t slot) {
-  switch (slot) {
-    case 0: return p->move0;
-    case 1: return p->move1;
-    case 2: return p->move2;
-    default: return p->move3;
-  }
+static inline uint16_t pokemon_move(const Pokemon *p,uint8_t slot){
+  uint32_t pair=slot<2?p->pair0+(p->high0<<18):p->pair1+(p->high1<<18);
+  return slot&1?pair/MOVE_RADIX:pair%MOVE_RADIX;
 }
-
-static inline void pokemon_set_move(Pokemon *p, uint8_t slot, uint16_t move) {
-  switch (slot) {
-    case 0: p->move0 = move; break;
-    case 1: p->move1 = move; break;
-    case 2: p->move2 = move; break;
-    default: p->move3 = move; break;
-  }
+static inline void pokemon_set_move(Pokemon *p,uint8_t slot,uint16_t move){
+  unsigned other=pokemon_move(p,slot^1);
+  uint32_t pair=slot&1?other+move*MOVE_RADIX:move+other*MOVE_RADIX;
+  if(slot<2) p->pair0=pair,p->high0=pair>>18;
+  else p->pair1=pair,p->high1=pair>>18;
+}
+static inline void migrate_moves_v5(Pokemon *p){
+  unsigned a=p->pair0,b=p->pair1;
+  p->high0=p->high1=0;
+  p->pair0=p->pair1=0;
+  pokemon_set_move(p,0,a&511);
+  pokemon_set_move(p,1,a>>9);
+  pokemon_set_move(p,2,b&511);
+  pokemon_set_move(p,3,b>>9);
 }
 
 static inline const SpeciesInfo *pokemon_species(const Pokemon *p) { return &species_info[p->species]; }
@@ -234,7 +236,7 @@ static inline uint16_t pokemon_ability(const Pokemon *p) { return species_abilit
 /* Stat au niveau 50 sans IV ni EV, pour une espèce (forme Méga comprise) et une nature. */
 static inline uint16_t species_stat(const SpeciesInfo *s, uint8_t nature, uint8_t stat) {
   uint16_t base = s->base[stat];
-  if (stat == STAT_HP) return base + 60;
+  if (stat == STAT_HP) return s->dex == 292 ? 1 : base + 60; /* Munja */
   uint16_t v = base + 5;
   uint8_t up = nature / 5 + 1, down = nature % 5 + 1;
   if (up != down) {
@@ -243,46 +245,75 @@ static inline uint16_t species_stat(const SpeciesInfo *s, uint8_t nature, uint8_
   }
   return v;
 }
-static inline uint16_t pokemon_stat(const Pokemon *p, uint8_t stat) { return species_stat(pokemon_species(p), p->nature, stat); }
+#define TRAIN_CAP 32
+#define TRAIN_TOTAL 66
+static inline unsigned training_unit(int stat) {
+  unsigned n = 1;
+  for (int i = 0; i < stat; ++i) n *= 33;
+  return n;
+}
+static inline unsigned training_get(const Pokemon *p, int stat) { return p->training / training_unit(stat) % 33; }
+static inline unsigned training_sum(const Pokemon *p) {
+  unsigned total = 0;
+  for (int k = 0; k < NUM_STATS; ++k) total += training_get(p, k);
+  return total;
+}
+static inline uint16_t trained_stat(const Pokemon *p, const SpeciesInfo *form, uint8_t stat) {
+  if (stat == STAT_HP && form->dex == 292) return 1;
+  return species_stat(form, p->nature, stat) + training_get(p, stat);
+}
+static inline uint16_t pokemon_stat(const Pokemon *p, uint8_t stat) { return trained_stat(p, pokemon_species(p), stat); }
 
 /* ------------------------------------------------------------------------- */
-/* Équipe : 49 octets. Les Pokémon valides sont mon[0..count-1], le premier entre en combat. */
+/* Équipe : 79 octets. Les Pokémon valides sont mon[0..count-1], le premier entre en combat. */
 
 typedef struct PACKED {
   Pokemon mon[TEAM_MAX];
   uint8_t count : 3; /* 0..6 */
-  uint8_t : 5;
+  uint8_t credit : 5; /* hundreds of P, zero for legacy saves */
 } Team;
-_Static_assert(sizeof(Team) == 49, "Team : 49 octets");
+_Static_assert(sizeof(Team) == 79, "Team : 79 octets");
 
 /* ------------------------------------------------------------------------- */
-/* Partie en cours : ce que la sauvegarde écrit à chaque checkpoint. 63 octets. */
+/* Partie en cours : ce que la sauvegarde écrit à chaque checkpoint. 110 octets. */
 
 typedef struct PACKED {
   uint32_t seed; /* état du générateur aléatoire au moment du checkpoint */
 
-  uint16_t battle : 10; /* combat en cours, 1..1023 */
-  uint16_t flags : 6;   /* RUN_* */
+  uint16_t battle;
+  uint8_t flags;   /* RUN_* */
 
-  uint8_t bag[BAG_MAX]; /* objets ramassés pas encore donnés à un Pokémon (0 = vide) */
+  uint16_t bag[BAG_MAX]; /* objets ramassés pas encore donnés à un Pokémon (0 = vide) */
   Team team;
+  uint32_t trainer_seed; /* état avant la génération de l'adversaire annoncé */
+  uint32_t money:27, reward:5; /* Per path: Z signature index + 1, Mega voucher, Tera discount used, G encounter. */
 } Run;
-_Static_assert(sizeof(Run) == 63, "Run : 63 octets");
+static inline uint16_t next_round(uint16_t n) {
+  /* Au plafond, répéter le dernier cycle complet de 13 boss, jamais le combat zéro. */
+  return n == UINT16_MAX ? 65406 : (uint16_t)(n + 1);
+}
+_Static_assert(sizeof(Run) == 110, "Run : 110 octets");
 
 /* Journal de la partie (sauvegardé avec elle) : ce qu'a fait l'équipe du joueur. */
 typedef struct PACKED {
   uint32_t damage; /* PV infligés */
   uint16_t kos, crits, megas, shinies;
   uint32_t seed; /* graine de départ de la partie (à partager) */
+  uint32_t taken;
+  uint16_t turns;
+  uint8_t uses;
 } RunStats;
-_Static_assert(sizeof(RunStats) == 16, "RunStats : 16 octets");
+_Static_assert(sizeof(RunStats) == 23, "RunStats : 23 octets");
 
 enum {
   RUN_CHAMPION_BEATEN = 1 << 0, /* le combat 100 est gagné : la suite est en mode infini */
   RUN_MEGA = 1 << 1,            /* Méga-Anneau obtenu (combat 10) : Méga-Évolution permise */
   RUN_NUZLOCKE = 1 << 2,        /* mode Nuzlocke : un Pokémon K.O. quitte l'équipe */
+  RUN_SPECIAL_SOLD = 1 << 7, /* achat spécial avant la reprise */
   RUN_DIFF_SHIFT = 3,           /* difficulté sur 2 bits : DIFF_* */
 };
+enum { POWER_MEGA, POWER_TERA, POWER_MAX, POWER_Z };
+static inline int run_power(const Run *r) { return (r->flags >> 5) & 3; }
 enum { DIFF_EASY, DIFF_NORMAL, DIFF_HARD };
 static inline int run_difficulty(uint16_t flags) { return (flags >> RUN_DIFF_SHIFT) & 3; }
 

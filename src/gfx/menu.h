@@ -6,6 +6,7 @@
 #define MENU_H
 #include <stdbool.h>
 #include <stdint.h>
+#include "assets.h"
 
 /* Détail de la ligne i dans la fenêtre (x, y, w, h) ; ligne i dessinée par l'appelant (après l'icône). */
 typedef void (*menu_detail_fn)(const void *ctx, int i, int x, int y, int w, int h);
@@ -15,6 +16,7 @@ typedef struct {
   const char *title;
   const char *const *items; /* libellés (si row est NULL) */
   int n;
+  const uint8_t *art;
   const uint16_t *icons;  /* espèce de chaque ligne (icônes), ou NULL */
   menu_detail_fn detail; /* fenêtre de droite, ou NULL : la liste prend toute la largeur */
   menu_row_fn row;       /* contenu d'une ligne, ou NULL : son libellé */
@@ -35,6 +37,8 @@ enum { MENU_BACK = -1, MENU_ALT = -2, MENU_EXE = -3 };
 /* La ligne choisie, ou MENU_BACK (Retour, ou Maison : *quit passe à vrai), MENU_ALT, MENU_EXE. */
 int menu_run(Menu *m, bool *quit);
 /* Menu simple sans détail. */
+extern const uint8_t game_icons[3];
+int menu_illustrated(const char *title,const char *const *items,const uint8_t art[3],int hue,bool *quit);
 int menu_list(const char *title, const char *const *items, int n, int hue, bool *quit);
 /* Menu simple avec une phrase d'explication pour chaque ligne. */
 int menu_list_desc(const char *title, const char *const *items, const char *const *descs, int n, int hue, bool *quit);

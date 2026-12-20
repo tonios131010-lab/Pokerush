@@ -6,7 +6,7 @@
 #include <stdint.h>
 
 static inline uint32_t rng_next(uint32_t *s) {
-  uint32_t x = *s;
+  uint32_t x = *s ? *s : 1u;
   x ^= x << 13, x ^= x >> 17, x ^= x << 5;
   return *s = x;
 }

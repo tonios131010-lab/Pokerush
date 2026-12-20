@@ -6,6 +6,7 @@
 #include "game/battle.h"
 
 Action ai_choose(Battle *b, int side);
+void ai_pair(Battle *b,int side,Action *act);
 /* Le Pokémon à envoyer après un K.O. : celui qui s'en sort le mieux contre l'adversaire. */
 uint8_t ai_replacement(const Battle *b, int side);
 

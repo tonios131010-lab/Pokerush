@@ -66,8 +66,11 @@ def icon():
 
 
 def compile_exe():
-    if not (GEN / "data.c").exists() or not (GEN / "assets.c").exists():
-        run([sys.executable, "tools/gen_data.py", "data", "build/gen"])
+    run([sys.executable, "tools/gen_data.py", "data", "build/gen"])
+    art = GEN / "assets.c"
+    inputs = ["tools/menu_icons.py", "tools/convert_assets.py", "tools/expansion.py", "tools/gen_data.py",
+              "assets/manifest.json", "data/items.csv", "data/duel.csv", "data/roster.csv"]
+    if not art.exists() or not (GEN/"assets.h").exists() or any((ROOT/p).stat().st_mtime_ns > art.stat().st_mtime_ns for p in inputs):
         run([sys.executable, "tools/convert_assets.py", "assets", "build/gen"])
     src = sorted(str(p.relative_to(ROOT)) for p in (ROOT / "src").rglob("*.c"))
     sims = sorted(str(p.relative_to(ROOT)) for p in (ROOT / "sim").glob("*.c"))
@@ -171,10 +174,14 @@ def package():
 
 Lancer PokeRush.exe. Les sauvegardes sont dans %APPDATA%\\PokeRush.
 
-Clavier : flèches ou ZQSD/WASD, ENTRÉE valider, ÉCHAP retour, MAJ Méga-Évolution et menu,
+Clavier : flèches ou ZQSD/WASD, ENTRÉE valider, ÉCHAP retour, MAJ pouvoir de combat et menu,
 ESPACE combat suivant, F11 ou Alt+Entrée plein écran.
-Manette (Xbox / XInput) : croix ou stick, A valider, B retour, X / Y / gâchettes Méga et menu,
+Manette (Xbox / XInput) : croix ou stick, A valider, B retour, X / Y / gâchettes pouvoir et menu,
 START combat suivant.
+
+Au titre, gauche et droite changent de partie. Fuite revient au titre après confirmation.
+Continuer reprend la dernière sauvegarde. Les anciens exécutables ne relisent pas le format 8.
+Avant la première utilisation, conservez une copie de votre dossier de sauvegardes.
 
 PARAMÈTRES : langue, plein écran, image nette ou étirée, taille de la fenêtre, filtres, boutons
 affichés, vibrations, volumes de la musique, des bruitages et des cris.

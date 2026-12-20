@@ -5,6 +5,8 @@
 #include <stdint.h>
 
 enum {
+  KEY_HELP = 1 << 10,
+  KEY_SPEED = 1 << 9,
   KEY_LEFT = 1 << 0,
   KEY_UP = 1 << 1,
   KEY_DOWN = 1 << 2,
@@ -18,6 +20,8 @@ enum {
 
 /* Lit le clavier : renvoie les touches enfoncées depuis l'appel précédent. */
 uint16_t input_poll(void);
+bool input_take_title(void);
+void input_title_prompt(bool (*ask)(void));
 /* Attend une image (~16 ms) puis lit le clavier. */
 uint16_t input_wait_frame(void);
 /* Le nom de la touche à afficher (« OK », « EXE », « ENTRÉE », « A »… selon la calculatrice, le

@@ -11,6 +11,7 @@
 #include "game/trainer.h"
 #include "game/meta.h"
 #include "core/dex.h"
+#include "gfx/menu.h"
 #include "platform/app.h"
 
 const char eadk_app_name[] = "PokeRush";
@@ -36,11 +37,50 @@ int main(void) {
   const char *demo = getenv("DEMO");
   dex_load();
   if (demo && strchr(demo, 'E')) lang = 1; /* les écrans en anglais */
+  if (demo && strchr(demo, 'T')) {
+    Run saved = {.battle = 37, .team = team};
+    dex.best = 105;
+    screen_title(strchr(demo, 'S') ? &saved : NULL, &quit);
+  }
+  if (demo && strchr(demo, 'P')) screen_starter(164, POWER_MEGA, (Pokemon[3]){0}, &quit);
+  if (demo && strchr(demo, 'D')) {
+    for (int i = 0; i < 32; i++) {
+      if (i % 5) dex_see(i);
+      if (i % 3) dex_own(i, i == 2);
+    }
+    screen_dex(&quit);
+  }
+  if (demo && strchr(demo, 'U')) tutorial(&quit);
+  if (demo && strchr(demo, 'G')) seed_entry(&rng, &quit);
+  if (demo && strchr(demo, 'Q')) {
+    const char *names[] = {L("FACILE", "EASY"), L("NORMAL", "NORMAL"), L("DIFFICILE", "HARD")};
+    const char *why[] = {"...", L("6 adversaires au combat 20. Difficulté classique.", "6 opponents by battle 20. Standard difficulty."), "..."};
+    Menu m = {.title = L("Difficulté", "Difficulty"), .items = names, .descs = why, .n = 3, .cursor = 1};
+    menu_run(&m, &quit);
+  }
   if (demo && strchr(demo, 'r')) {
     static Trainer next;
     int cat = 0;
     trainer_make(&next, 21, &team, &rng);
-    screen_reward(offers, 5, &team, &next, 20, &cat, &quit);
+    Run r = {.team=team,.battle=20,.money=9350};
+    screen_reward(offers,&r,&next,2650,&cat,&quit);
+  }
+  if(demo && strchr(demo,'W')) {
+    uint32_t cost=0;
+    screen_training(&team.mon[0],4850,&cost,66,&quit);
+  }
+  if(demo && strchr(demo,'Y')) {
+    Run run={.team=team,.battle=10,.money=9350};
+    uint8_t stock[3];
+    stone_draw(stock,10,42);
+    int index=0;
+    screen_shop(stock,3,&run,true,&index,&quit);
+  }
+  if(demo && strchr(demo,'L')) {
+    uint16_t ids[128];
+    const SpeciesInfo *s=pokemon_species(&team.mon[0]);
+    for(int i=0;i<s->learn_cnt;i++) ids[i]=species_learnset(s,i);
+    screen_learn(ids,s->learn_cnt,&quit);
   }
   if (demo && strchr(demo, 'a')) screen_achievements(&quit);
   if (demo && strchr(demo, 's')) screen_settings(&quit);

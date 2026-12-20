@@ -25,12 +25,12 @@ typedef struct PACKED {
   uint32_t w : 9;
   uint32_t key : 1;  /* 1 = l'indice 0 est transparent */
 
-  uint32_t pal : 11; /* premier bloc de 16 couleurs dans image_palettes */
+  uint32_t pal : 12; /* premier bloc de 16 couleurs dans image_palettes */
   uint32_t h : 8;
   uint32_t x : 9;    /* interface : position à l'écran ; sprite : position dans son cadre */
   uint32_t bpp8 : 1; /* 1 = 8 bpp, 0 = 4 bpp */
   uint32_t z : 1;    /* pixels compressés en deflate (sprites de 64×64 au plus), décodés au dessin */
-  uint32_t : 2;
+  uint32_t : 1;
 
   uint8_t y;
 } Image;

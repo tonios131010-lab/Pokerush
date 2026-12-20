@@ -1,4 +1,4 @@
-/* Version PC : la fenêtre (taille au choix, plein écran), l'image de l'écran logique agrandie (nette à
+/* Version PC : la fenêtre (taille au choix, plein écran), l'image de l'écran LCD agrandie (nette à
  * l'échelle entière ou étirée, filtres), le clavier et la manette XInput (vibrations), les noms des
  * touches affichés par le jeu, les paramètres du PC et leur fichier. */
 #ifdef POKERUSH_PC
@@ -15,22 +15,22 @@
 #include "platform/input.h"
 #include "platform/pc.h"
 
-#define LW SCREEN_W
-#define LH SCREEN_H
+#define LW LCD_W
+#define LH LCD_H
 
 /* ------------------------------------------------------------------------- paramètres */
 
 typedef struct {
   int fullscreen; /* 0 fenêtre, 1 plein écran */
   int smooth;     /* 0 échelle entière (nette), 1 remplit l'écran */
-  int scale;      /* fenêtre : ×3 à ×8 */
+  int scale;      /* fenêtre : ×2 à ×6 */
   int filter;     /* 0 aucun, 1 lignes, 2 grille LCD */
   int prompts;    /* noms des boutons : 0 auto, 1 clavier, 2 manette */
   int rumble;     /* vibrations de la manette */
   int music, sfx, cries; /* volumes, 0 à 100 */
 } Config;
 
-static Config cfg = {0, 0, 4, 0, 0, 1, 70, 80, 80};
+static Config cfg = {0, 0, 3, 0, 0, 1, 70, 80, 80};
 
 void pc_save_path(char *out, size_t size, const char *name) {
   const char *base = getenv("APPDATA");
@@ -61,7 +61,13 @@ static void config_load(void) {
 #undef READ
   }
   fclose(f);
-  if (cfg.scale < 3 || cfg.scale > 8) cfg.scale = 4;
+  if (cfg.scale < 2 || cfg.scale > 6) cfg.scale = 3;
+  if (cfg.filter < 0 || cfg.filter > 2) cfg.filter = 0;
+  if (cfg.prompts < 0 || cfg.prompts > 2) cfg.prompts = 0;
+  if (cfg.music < 0 || cfg.music > 100) cfg.music = 70;
+  if (cfg.sfx < 0 || cfg.sfx > 100) cfg.sfx = 80;
+  if (cfg.cries < 0 || cfg.cries > 100) cfg.cries = 80;
+  cfg.rumble = !!cfg.rumble, cfg.smooth = !!cfg.smooth, cfg.fullscreen = !!cfg.fullscreen;
 }
 
 static void config_save(void) {
@@ -79,7 +85,7 @@ static void config_save(void) {
 static bool active, closing;
 static DWORD closing_since;
 static HWND win;
-static uint16_t logical[LW * LH]; /* la copie de l'écran logique du jeu */
+static uint16_t logical[LW * LH]; /* la copie de l'écran LCD du jeu */
 static bool dirty = true;
 static uint32_t *scaled;
 static int scaled_k;
@@ -129,7 +135,7 @@ static inline uint32_t darken(uint32_t c, int num, int den) {
   return ((c >> 16 & 255) * num / den) << 16 | ((c >> 8 & 255) * num / den) << 8 | (c & 255) * num / den;
 }
 
-/* L'écran logique agrandi k fois au plus proche voisin, avec le filtre choisi. */
+/* L'écran LCD agrandi k fois au plus proche voisin, avec le filtre choisi. */
 static void upscale(int k) {
   if (k != scaled_k) {
     free(scaled);
@@ -353,7 +359,7 @@ bool pc_open(void) {
   int w, h;
   /* la fenêtre ne dépasse pas l'écran */
   int sw = GetSystemMetrics(SM_CXSCREEN), sh = GetSystemMetrics(SM_CYSCREEN);
-  while (cfg.scale > 3 && (LW * cfg.scale > sw - 40 || LH * cfg.scale > sh - 100)) cfg.scale--;
+  while (cfg.scale > 2 && (LW * cfg.scale > sw - 40 || LH * cfg.scale > sh - 100)) cfg.scale--;
   client_size(cfg.scale, &w, &h);
   win = CreateWindowA("PokeRush", "PokeRush", WS_OVERLAPPEDWINDOW | WS_VISIBLE, CW_USEDEFAULT, CW_USEDEFAULT, w, h, NULL, NULL,
                       wc.hInstance, NULL);
@@ -365,7 +371,7 @@ bool pc_open(void) {
 
 bool pc_present(const uint16_t *fb, int x, int y, int w, int h) {
   if (!pc_open()) return false;
-  for (int j = y; j < y + h; j++) memcpy(logical + j * LW + x, fb + j * LW + x, (size_t)w * 2);
+  for (int j = y; j < y + h; j++) memcpy(logical + j * LW + x, fb + (j - y) * w, (size_t)w * 2);
   dirty = true; /* affiché à la prochaine image (pc_pump) */
   return true;
 }
@@ -407,7 +413,7 @@ void pc_sleep(uint32_t ms) {
   }
 }
 
-bool pc_has_quit(void) { return pc_open(); }
+bool pc_has_quit(void) { return pc_open() || (getenv("SIM_SCRIPT") && getenv("SIM_PC_MENU")); }
 
 /* ------------------------------------------------------------------------- paramètres du PC */
 
@@ -478,7 +484,7 @@ void pc_setting_change(int i) {
   switch (i) {
     case PS_FULLSCREEN: cfg.fullscreen ^= 1, set_fullscreen(cfg.fullscreen); break;
     case PS_SMOOTH: cfg.smooth ^= 1; break;
-    case PS_SCALE: cfg.scale = cfg.scale >= 8 ? 3 : cfg.scale + 1, resize_window(); break;
+    case PS_SCALE: cfg.scale = cfg.scale >= 6 ? 2 : cfg.scale + 1, resize_window(); break;
     case PS_FILTER: cfg.filter = (cfg.filter + 1) % 3; break;
     case PS_PROMPTS: cfg.prompts = (cfg.prompts + 1) % 3; break;
     case PS_RUMBLE:
