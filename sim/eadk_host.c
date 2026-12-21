@@ -86,7 +86,7 @@ static void next_token(void) {
   static const struct { const char *name; eadk_key_t key; } names[] = {
       {"left", eadk_key_left}, {"up", eadk_key_up}, {"down", eadk_key_down}, {"right", eadk_key_right},
       {"ok", eadk_key_ok}, {"back", eadk_key_back}, {"home", eadk_key_home}, {"shift", eadk_key_shift},
-      {"xnt",eadk_key_xnt},{"toolbox", eadk_key_toolbox}, {"exe", eadk_key_exe}};
+      {"var",eadk_key_var},{"xnt",eadk_key_xnt},{"toolbox", eadk_key_toolbox}, {"exe", eadk_key_exe}};
   for (;;) {
     while (*script == ' ') script++;
     if (!*script) {

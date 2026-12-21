@@ -240,7 +240,7 @@ static WORD pad_buttons(void) {
   if (st.pad.lx > dead) b |= PAD_RIGHT;
   if (st.pad.ly > dead) b |= PAD_UP;
   if (st.pad.ly < -dead) b |= PAD_DOWN;
-  if (st.pad.left_trigger > 128 || st.pad.right_trigger > 128) b |= PAD_RB;
+  if (st.pad.left_trigger > 128 || st.pad.right_trigger > 128) b |= PAD_LB;
   return b;
 }
 
@@ -261,19 +261,25 @@ uint64_t pc_keys(void) {
   KEY(vk_down[VK_UP] || sc(0x11) || (p & PAD_UP), eadk_key_up)
   KEY(vk_down[VK_DOWN] || sc(0x1F) || (p & PAD_DOWN), eadk_key_down)
   KEY(vk_down[VK_RETURN] || sc(0x2C) || (p & PAD_A), eadk_key_ok)
-  KEY(vk_down[VK_ESCAPE] || vk_down[VK_BACK] || sc(0x2D) || (p & (PAD_B | PAD_BACK)), eadk_key_back)
-  KEY(vk_down[VK_SHIFT] || sc(0x2E) || (p & (PAD_X | PAD_Y | PAD_LB | PAD_RB)), eadk_key_shift)
+  KEY(vk_down[VK_ESCAPE] || vk_down[VK_BACK] || sc(0x2D) || (p & PAD_B), eadk_key_back)
+  KEY(vk_down[VK_SHIFT] || sc(0x2E) || (p & (PAD_Y | PAD_LB)), eadk_key_shift)
   KEY(vk_down[VK_SPACE] || (p & PAD_START), eadk_key_exe)
+  KEY(vk_down['I'] || vk_down[VK_F1] || (p & PAD_X), eadk_key_xnt)
+  KEY(vk_down['V'] || (p & PAD_RB), eadk_key_var)
+  KEY(vk_down[VK_F2] || (p & PAD_BACK), eadk_key_toolbox)
 #undef KEY
   return k;
 }
 
 const char *pc_key_label(uint16_t key) {
-  if (!active) return NULL;
+  if (!active && !getenv("SIM_PC_MENU")) return NULL;
   int device = cfg.prompts == 1 ? 0 : cfg.prompts == 2 ? 1 : last_device;
   if (device == 1) {
     switch (key) {
       case KEY_OK: return "A";
+      case KEY_HELP: return "X";
+      case KEY_SPEED: return "RB";
+      case KEY_HOME: return "BACK";
       case KEY_BACK: return "B";
       case KEY_ALT: return "Y";
       case KEY_EXE: return "START";
@@ -281,6 +287,9 @@ const char *pc_key_label(uint16_t key) {
   } else {
     switch (key) {
       case KEY_OK: return L("ENTRÉE", "ENTER");
+      case KEY_HELP: return "I";
+      case KEY_SPEED: return "V";
+      case KEY_HOME: return "F2";
       case KEY_BACK: return L("ÉCHAP", "ESC");
       case KEY_ALT: return L("MAJ", "SHIFT");
       case KEY_EXE: return L("ESPACE", "SPACE");
@@ -361,7 +370,7 @@ bool pc_open(void) {
   int sw = GetSystemMetrics(SM_CXSCREEN), sh = GetSystemMetrics(SM_CYSCREEN);
   while (cfg.scale > 2 && (LW * cfg.scale > sw - 40 || LH * cfg.scale > sh - 100)) cfg.scale--;
   client_size(cfg.scale, &w, &h);
-  win = CreateWindowA("PokeRush", "PokeRush", WS_OVERLAPPEDWINDOW | WS_VISIBLE, CW_USEDEFAULT, CW_USEDEFAULT, w, h, NULL, NULL,
+  win = CreateWindowA("PokeRush", "PokeRush 1.0", WS_OVERLAPPEDWINDOW | WS_VISIBLE, CW_USEDEFAULT, CW_USEDEFAULT, w, h, NULL, NULL,
                       wc.hInstance, NULL);
   if (cfg.fullscreen) set_fullscreen(true);
   pc_audio_init();
@@ -496,16 +505,12 @@ void pc_setting_change(int i) {
     case PS_CRIES: cfg.cries = next_volume(cfg.cries); break;
     case PS_CONTROLS: {
       bool quit = false;
-      menu_message(L("Flèches ou ZQSD : bouger. ENTRÉE : valider. ÉCHAP : retour. MAJ : Méga, menu. ESPACE : combat "
-                     "suivant. F11 : plein écran.",
-                     "Arrows or WASD: move. ENTER: confirm. ESC: back. SHIFT: Mega, menu. SPACE: next battle. F11: "
-                     "full screen."),
-                   &quit);
-      menu_message(L("Manette : croix ou stick pour bouger, A valider, B retour, X / Y / gâchettes : Méga et menu, "
-                     "START : combat suivant.",
-                     "Gamepad: D-pad or stick to move, A confirm, B back, X / Y / triggers: Mega and menu, START: next "
-                     "battle."),
-                   &quit);
+      menu_message(L("Flèches ou ZQSD pour bouger. Entrée valide, Échap revient. Maj prépare le pouvoir. Espace continue.",
+                     "Arrows or WASD to move. Enter confirms, Esc goes back. Shift prepares a power. Space continues."), &quit);
+      if(!quit)menu_message(L("I ouvre les fiches. V change la vitesse en combat. F2 revient au titre. F11 change le plein écran.",
+                     "I opens details. V changes battle speed. F2 returns to the title. F11 toggles fullscreen."), &quit);
+      if(!quit)menu_message(L("Manette · A valide, B revient, Y prépare le pouvoir. X ouvre les fiches. RB vitesse, START suite, BACK titre.",
+                     "Gamepad · A confirm, B back, Y power, X details, RB speed, START continue, BACK title."), &quit);
       break;
     }
   }

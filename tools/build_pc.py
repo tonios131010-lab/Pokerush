@@ -169,24 +169,43 @@ def cries(x):
 
 
 def package():
-    readme = """PokeRush - version PC (Windows)
-==============================
+    readme = r"""PokéRush 1.0  •  Windows 64 bits
 
-Lancer PokeRush.exe. Les sauvegardes sont dans %APPDATA%\\PokeRush.
+Extrais tout le ZIP dans un dossier, puis ouvre PokeRush.exe.
+Garde le dossier data à côté du jeu pour les musiques, les cris et les bruitages.
+Aucune installation de Python, d’émulateur ni de ROM.
 
-Clavier : flèches ou ZQSD/WASD, ENTRÉE valider, ÉCHAP retour, MAJ pouvoir de combat et menu,
-ESPACE combat suivant, F11 ou Alt+Entrée plein écran.
-Manette (Xbox / XInput) : croix ou stick, A valider, B retour, X / Y / gâchettes pouvoir et menu,
-START combat suivant.
+Clavier
+  Flèches ou ZQSD / WASD    Se déplacer
+  Entrée                    Valider
+  Échap                     Revenir ou passer une animation
+  Maj                       Préparer un pouvoir, changer d’onglet ou lancer le duel au titre
+  Espace                    Continuer ou passer une étape selon l’écran
+  I ou F1                   Aide, fiches et effets du terrain
+  V                         Alterner entre les vitesses x1 et x2 en combat
+  F2                        Demander un retour au titre
+  F11 ou Alt + Entrée       Activer ou quitter le plein écran
 
-Au titre, gauche et droite changent de partie. Fuite revient au titre après confirmation.
-Continuer reprend la dernière sauvegarde. Les anciens exécutables ne relisent pas le format 8.
-Avant la première utilisation, conservez une copie de votre dossier de sauvegardes.
+Manette Xbox / XInput
+  Croix ou stick gauche     Se déplacer
+  A / B                     Valider / revenir
+  Y, LB ou gâchette         Même action que Maj
+  X                         Fiches et aide
+  RB                        Vitesse de combat
+  Start / Back              Continuer / demander un retour au titre
 
-PARAMÈTRES : langue, plein écran, image nette ou étirée, taille de la fenêtre, filtres, boutons
-affichés, vibrations, volumes de la musique, des bruitages et des cris.
+Au titre, utilise gauche et droite pour choisir l’une des trois sauvegardes.
+Dans Paramètres, règle la langue, les combats, les touches affichées, l’image et le son.
+Le duel local se joue à tour de rôle sur le même PC.
 
-Projet de fan non officiel. https://github.com/tonios131010-lab/Pokerush
+Sauvegardes
+  Ouvre %APPDATA%\PokeRush avec Windows + R.
+  storage.bin contient les parties et le carnet. storage.bin.bak est la copie précédente.
+  Les réglages PC sont dans pokerush_pc.ini. Si tu as déjà une ancienne version,
+  copie ce dossier avant de lancer la 1.0. Pour restaurer une copie, ferme le jeu.
+
+Projet amateur indépendant. https://github.com/tonios131010-lab/Pokerush
+Ressources Pokémon issues de https://github.com/rh-hideout/pokeemerald-expansion
 """
     (OUT / "LISEZ-MOI.txt").write_text(readme, encoding="utf-8")
     zp = ROOT / "build" / "PokeRush-PC.zip"

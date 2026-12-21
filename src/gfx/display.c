@@ -335,6 +335,27 @@ static uint16_t next_char(const char **s) {
 static const char *key_token(const char **s) {
   static const struct { const char *tok; uint16_t key; } keys[] = {
       {"{OK}", KEY_OK}, {"{BACK}", KEY_BACK}, {"{ALT}", KEY_ALT}, {"{EXE}", KEY_EXE}};
+#ifdef POKERUSH_PC
+  /* The handheld tutorials also spell out some keys outside {...}. */
+  if (**s=='X' || **s=='V' || **s=='B' || **s=='T' || **s=='E' || **s=='S') {
+    static const struct { const char *token; uint16_t key; } legacy[] = {
+      {"XNT",KEY_HELP},{"VAR ",KEY_SPEED},{"Boîte à outils",KEY_HOME},{"Toolbox",KEY_HOME},
+      {"EXE ",KEY_EXE},{"SHIFT ",KEY_ALT}
+    };
+    for (unsigned i=0;i<sizeof legacy/sizeof *legacy;i++) {
+      const char *token=legacy[i].token;
+      if (**s!=*token) continue;
+      size_t n=strlen(token);
+      if (strncmp(*s,token,n)) continue;
+      if (token[n-1]==' ') n--;
+      const char *label=pc_key_label(legacy[i].key);
+      if (label && (strlen(label)!=n || strncmp(label,token,n))) {
+        *s+=n;
+        return label;
+      }
+    }
+  }
+#endif
   if (**s != '{') return 0;
   for (unsigned i = 0; i < sizeof keys / sizeof keys[0]; i++) {
     size_t n = strlen(keys[i].tok);

@@ -128,7 +128,8 @@ void pc_sfx(int id) {
 
 /* ------------------------------------------------------------------------- cris */
 
-#define MAX_SPECIES 1024
+#include "data.h"
+#define MAX_SPECIES NUM_SPECIES
 static char *cry_name[MAX_SPECIES];
 static int16_t *cry_pcm[MAX_SPECIES];
 static int cry_len[MAX_SPECIES];
